@@ -63,6 +63,18 @@ function freshManager(env) {
   return cm;
 }
 
+test('#884: a fresh or legacy-unconfigured Windows session always resolves to local speech', () => {
+  const env = makeEnv();
+  const cm = freshManager(env);
+  assert.equal(cm.getSttProvider(), 'local-whisper', 'first session');
+  cm.setSttProvider('none');
+  assert.equal(cm.getSttProvider(), 'local-whisper', 'next session after a legacy value is saved');
+  const reopened = freshManager(env);
+  assert.equal(reopened.getSttProvider(), 'local-whisper', 'after relaunch');
+  reopened.setSttProvider('deepgram');
+  assert.equal(freshManager(env).getSttProvider(), 'deepgram', 'explicit saved choice survives');
+});
+
 test('a refused key un-parks the default model from natively', () => {
   const env = makeEnv();
   const cm = freshManager(env);
@@ -110,8 +122,8 @@ test('a natively STT provider is reverted and reported (the caller must rebuild 
 
   const changed = cm.revertNativelyAutoDefaults('Natively key refused by server');
 
-  assert.equal(cm.getSttProvider(), 'none');
-  assert.equal(changed.sttProvider, 'none', 'reconfigureSttProvider() is gated on this being reported');
+  assert.equal(cm.getSttProvider(), 'local-whisper');
+  assert.equal(changed.sttProvider, 'local-whisper', 'reconfigureSttProvider() is gated on this being reported');
 });
 
 test('a non-natively STT provider is left alone', () => {
@@ -149,7 +161,7 @@ test('clearing the key still reverts (regression on the extracted helper)', () =
   cm.setNativelyApiKey('');
 
   assert.equal(cm.getDefaultModel(), 'gemini-3.1-flash-lite');
-  assert.equal(cm.getSttProvider(), 'none');
+  assert.equal(cm.getSttProvider(), 'local-whisper');
 });
 
 // ---------------------------------------------------------------------------

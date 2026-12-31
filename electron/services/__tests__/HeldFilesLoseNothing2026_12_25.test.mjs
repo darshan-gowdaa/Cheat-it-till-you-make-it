@@ -173,7 +173,7 @@ test('"this model reads images": the choices of before stay', () => {
 });
 
 test('calendar and Gmail logins: read and saved while held for a moment', () => {
-  const { saveSecretJson, loadSecretJson } = launch('electron/services/calendar/providers/secureFile.js');
+  const { saveSecretJson, loadSecretJson } = launch('electron/services/outputs/secureFile.js');
   const deps = { userDataDir: userData, safeStorage: electron.safeStorage };
   hold('renameSync', 'login.enc', 2);
   assert.equal(saveSecretJson(deps, 'login.enc', { refreshToken: 'r2' }), true);

@@ -49,9 +49,6 @@
 //                 "Best for this Mac" → macOS
 //   stealth       General › Process Disguise names macOS apps → macOS
 //   verify        General › Show advanced settings › Verify coding answers → both
-//   phone         the Phone Mirror page on a phone; nothing from the desktop OS → both
-//   sync          Companion: Phone Mirror on, the pairing code (blurred); its
-//                 browser extension row shows a ⌘ keycap → macOS
 //   modes         Launcher › Modes → both
 //   profile       Launcher › Profile Intelligence → both
 //   buttons       Settings › Overlay › Your buttons, making one → both
@@ -73,8 +70,8 @@ export const HELP_PLATFORMS = /** @type {const} */ (['darwin', 'win32']);
 
 /** Every recording the pane can show, in the order the guides use them. */
 export const HELP_CLIP_IDS = /** @type {const} */ ([
-  'permissions', 'speech', 'model', 'calendar', 'modes', 'profile',
-  'overlay', 'buttons', 'notepad', 'answer', 'autoanswer', 'stealth', 'phone', 'sync', 'verify',
+  'permissions', 'speech', 'model', 'modes', 'profile',
+  'overlay', 'buttons', 'notepad', 'answer', 'autoanswer', 'stealth', 'verify',
   'notes', 'followup', 'share', 'mcp', 'search', 'retrieval',
 ]);
 
@@ -195,12 +192,10 @@ export function getPlatformFacts(platform) {
         // reports from 14 on (meeting_signals.rs). Earlier, it can only see a
         // meeting tab playing sound, which the browser extension reports
         // (detectMeeting.ts, micUsers === null).
-        meetingDetection: 'On macOS 13 and earlier it needs the browser extension.',
+        meetingDetection: null,
         // Audio › "Use the meeting app's microphone" is drawn on macOS only
         // (SettingsOverlay, isMac around FollowMicDeviceSettings).
         followMeetingMic: true,
-        // Apple Calendar is registered on darwin only (calendar/providers/registry.ts).
-        appleCalendar: true,
         // Reading Zoom and Teams for names, the meeting ID and mute needs
         // Accessibility on macOS (desktopCallSpeakers.ts); Windows asks nothing.
         callDetailsNeedAccessibility: true,
@@ -209,9 +204,9 @@ export function getPlatformFacts(platform) {
         // stealthEdit.mjs: delete a word while stealth typing.
         wordDeleteKeys: ['⌥', 'Backspace'],
         clips: {
-          permissions: true, speech: true, model: true, calendar: true, modes: true, profile: true,
+          permissions: true, speech: true, model: true, modes: true, profile: true,
           overlay: true, buttons: true, notepad: true, answer: true, autoanswer: true, stealth: true,
-          phone: true, sync: true, verify: true, notes: true, followup: true, share: true, mcp: true,
+          verify: true, notes: true, followup: true, share: true, mcp: true,
           search: true, retrieval: true,
         },
       };
@@ -242,15 +237,14 @@ export function getPlatformFacts(platform) {
         sqliteBundled: false,
         meetingDetection: null,
         followMeetingMic: false,
-        appleCalendar: false,
         callDetailsNeedAccessibility: false,
         closeNotepadKeys: ['Alt', 'F4'],
         wordDeleteKeys: ['Ctrl', 'Backspace'],
         // Nothing has been recorded on Windows; see `clips` above.
         clips: {
-          permissions: false, speech: false, model: true, calendar: false, modes: true, profile: true,
+          permissions: false, speech: false, model: true, modes: true, profile: true,
           overlay: false, buttons: true, notepad: true, answer: false, autoanswer: false, stealth: false,
-          phone: true, sync: false, verify: true, notes: true, followup: false, share: true, mcp: true,
+          verify: true, notes: true, followup: false, share: true, mcp: true,
           search: true, retrieval: false,
         },
       };

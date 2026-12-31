@@ -1523,9 +1523,7 @@ import type { StealthTypingTarget } from "./services/StealthKeyboardManager"
 import { parseScreenshotDisplayPreference, resolveScreenshotDisplay } from "./screenshotDisplay"
 import { buildTelemetrySinks } from "./services/telemetry/telemetrySinks"
 import { asUser, tellClickThrough, tellRendererGone, tellSettingChange, watchDisplays, watchRendererProcess } from "./services/telemetry/settingsWindowsShortcuts"
-import { PhoneMirrorService, shouldStartPhoneMirrorOnBoot } from "./services/PhoneMirrorService"
-import { createPhoneVisibilityController } from "./services/phoneVisibility"
-import { PHONE_IMAGE_PREFIX } from "./utils/phoneImage"
+import { PhoneMirrorService } from "./services/PhoneMirrorService"
 import {
   imageExtFromBytes,
   imageExtFromPath,
@@ -1533,23 +1531,18 @@ import {
   OVERLAY_DROP_IMAGE_PREFIX,
   OVERLAY_PASTE_IMAGE_PREFIX,
 } from "./utils/overlayImageAttach"
-import { renderPhoneAnswer } from "./services/phoneMirrorMarkdown"
-import { wireLiveAnswersToPhone } from "./services/phoneMirrorLiveAnswers"
 import { describeFormulaImage, describePageCaptureFallback, describeDoubleCaptureFailure, describeUnreadableFormulas, PAGE_CAPTURE_FALLBACK_CHANNEL, PAGE_CAPTURE_STARTED_CHANNEL } from "./services/pageCaptureFallback"
 import { AUTO_FORMULA_IMAGE_MAX_AGE_MS, FormulaScreenshotHandoff, markMissingFormulas, type FormulaShot } from "./services/formulaScreenshotHandoff"
 import { setVerboseLoggingFlag } from "./verboseLog"
 import { setCohereSharedWorkerChoice } from "./audio/whisper/cohere/sharedWorker"
 import { ReleaseNotesManager } from "./update/ReleaseNotesManager"
 import { OllamaManager } from './services/OllamaManager'
-import { linkSessionToCalendar, cancelSessionCalendarLink } from './services/calendar/SessionCalendarLinker'
 import { configureAssistService, getAssistService } from './services/assist/AssistService'
 import { liveHelperDisplayKind, type LiveHelperAction } from './llm/liveHelpers'
 import { autoAnswerDraftsAhead, autoAnswerStartsAtVerdict } from './llm/draftAheadGuard'
 import { AutoAnswerModelAutoInstall, removedByUserNow } from './services/autoAnswerModelAutoInstall'
 import { buildUserIdentity } from './services/assist/assistPeople'
 import { notesMayUseModel } from './services/assist/assistPrivacy'
-import { showLauncherForReminderDraft } from './services/assist/reminderDraftWindow'
-import { wireExtensionMeetingTabs } from './services/meetingDetection/extensionMeetingTabs'
 import { DesktopCallSpeakers, type DesktopCallReport } from './services/meetingDetection/desktopCallSpeakers'
 import { meetingMuteSync, muteSourceName, type MuteSource } from './services/meeting/MeetingMuteSync'
 import { TranscriptionPause, AudioLevelMeter, level as audioLevel } from './services/meeting/transcriptionPause'
@@ -1846,8 +1839,6 @@ export class AppState {
   // a real screenshot. Cleared the moment that renderer reloads or goes away,
   // so a crashed tour can never leave the real shortcuts disabled.
   private shortcutTourContents: Electron.WebContents | null = null;
-  // Phone mirror Show / Hide (#667): see setVisibilityFromPhone.
-  private phoneVisibility: ReturnType<typeof createPhoneVisibilityController> | null = null;
   private detachShortcutTour: (() => void) | null = null;
 
   public setShortcutTour(active: boolean, contents: Electron.WebContents): void {
@@ -2072,17 +2063,6 @@ export class AppState {
       // The notepad's demand (FunnelTelemetry.notepadUsed): it came up.
       if (visible) { try { require('./services/FunnelTelemetry').funnelTelemetry.notepadUsed('opened'); } catch { /* analytics only */ } }
     });
-    // The phone mirror's Show / Hide button (#667): it reads whether Natively
-    // is on screen as the user sees it (a collapsing overlay is not), held
-    // 300 ms so a screenshot's brief hide does not reach the phone, and its
-    // taps run the Toggle Visibility path.
-    this.phoneVisibility = createPhoneVisibilityController({
-      source: this.windowHelper,
-      toggle: () => this.revealAfterMirrorHide(() => this.toggleMainWindow(true)),
-      publish: (visible, force, replyTo) => PhoneMirrorService.getInstance().setDesktopVisible(visible, force, replyTo),
-    });
-    this.windowHelper.onVisibilityChange(() => this.phoneVisibility?.windowChanged());
-    this.phoneVisibility.start();
     // Closing the notepad never leaves the screen empty (utils/meetingSurface.ts):
     // after a Stop it brings up the launcher Stop held back (endMeeting); during
     // a notepad meeting it goes home, as the overlay's logo does, and the
@@ -2405,107 +2385,7 @@ export class AppState {
           await this.captureScreenAndProcess();
 
         } else if (actionId === 'general:capture-dom') {
-          // One hotkey, the right capture: if the companion browser extension is
-          // connected, ask it to grab the active tab's page context (delivered to
-          // the overlay via /dom). If it isn't reachable — not in a browser, SW
-          // asleep, Phone Mirror off — fall back to a screenshot automatically so
-          // the gesture always does something. See natively-browser/README.md.
-          let captured = false;
-          let domFailureReason = '';
-          // Open before the request: in the ⌘Y→Enter motion the answer request
-          // can arrive before the ack does (withFormulaScreenshot).
-          const formulaShot = this.formulaScreenshots.open();
-          // Announce the in-flight capture so a fast follow-up ⌘Enter (the
-          // one-motion ⌘Y→Enter flow) waits for delivery instead of racing it.
-          this.sendToWindow(
-            this.windowHelper?.getOverlayWindow?.() ?? this.getMainWindow(),
-            PAGE_CAPTURE_STARTED_CHANNEL,
-            { at: Date.now() },
-          );
-          try {
-            const svc = PhoneMirrorService.getInstance();
-            // MV3 race fix: the extension's service worker may have been idle-killed
-            // and is only just reconnecting (its wake-on-interaction handlers fire as
-            // the user touches the browser right before capturing). Poll briefly for
-            // an extension to connect before deciding — otherwise a just-woken SW
-            // would fall straight through to a screenshot. waitForExtension resolves
-            // immediately when one is already connected.
-            const extReady = svc.isRunning() && (await svc.waitForExtension());
-            if (extReady) {
-              const result = await svc.requestDomCapture();
-              captured = result.ok;
-              if (captured) {
-                // The extension only acks `done` after /dom returns 200, so by here
-                // the overlay has already received the page context (it surfaces a
-                // "Page context" pill and uses it on the next answer).
-                console.log('[Main] DOM capture delivered to overlay');
-                // The extension's own image of the formulas comes with the
-                // text; a screenshot only when it could not draw them.
-                if (result.formulaImages?.length) {
-                  await this.attachFormulaImages(result.formulaImages, result.unreadableFormulas ?? 0, formulaShot);
-                } else if (result.unreadableFormulas) {
-                  await this.attachScreenshotForFormulas(result.unreadableFormulas, formulaShot);
-                }
-              } else {
-                domFailureReason = String(result.reason || 'unknown');
-                console.log('[Main] DOM capture unavailable (', result.reason, ') — falling back to screenshot');
-              }
-            } else {
-              domFailureReason = 'browser extension not connected';
-            }
-          } catch (e: any) {
-            domFailureReason = String(e?.message || e);
-            console.warn('[Main] DOM capture error — falling back to screenshot:', e?.message || e);
-          }
-          // No formulas, or no page text: nothing for an answer to wait for.
-          formulaShot.settle(null);
-          if (!captured) {
-            // Tell the overlay WHY the page capture became a screenshot. The
-            // fallback is by design, but doing it silently made the hotkey look
-            // broken — the user only saw "Screenshot attached" with no hint that
-            // the extension wasn't connected / this site wasn't granted
-            // (2026-08-18 report). The notice renders as a warn-tone status pill.
-            const fallbackNotice = describePageCaptureFallback(domFailureReason);
-            // Target the OVERLAY window explicitly: the only listener lives in
-            // NativelyInterface, which mounts there — getMainWindow() returns
-            // the launcher in launcher mode, where the notice would be dropped
-            // (same reason /dom delivery resolves the overlay window).
-            const noticeWindow = () => this.windowHelper?.getOverlayWindow?.() ?? this.getMainWindow();
-            // Both legs of this fallback can fail, and the screenshot's throw used
-            // to propagate to the outer handler and mask the DOM reason entirely —
-            // the user saw an unrelated "Failed to capture screen" (or, since that
-            // handler only logs, nothing at all). Report BOTH causes together, and
-            // name the actionable one: a host that was never granted is fixed by
-            // one click in the extension popup, not by screen-recording settings.
-            try {
-              await this.captureScreenAndProcess();
-              // Only now is "a screenshot was attached instead" true — sending
-              // the notice before the screenshot would lie when it also fails.
-              this.sendToWindow(noticeWindow(), PAGE_CAPTURE_FALLBACK_CHANNEL, fallbackNotice);
-            } catch (shotErr: any) {
-              this.sendToWindow(
-                noticeWindow(),
-                PAGE_CAPTURE_FALLBACK_CHANNEL,
-                describeDoubleCaptureFailure(domFailureReason, shotErr, process.platform),
-              );
-              // The extension reports an ungranted host as the outcome kind
-              // 'needs-host-permission' (not Chrome's raw wording) — the shared
-              // mapper matches both, so reuse it instead of a local regex that
-              // silently drifted from what actually flows over the channel.
-              const needsHost = fallbackNotice.kind === 'needs-host-permission';
-              console.error(
-                '[Main] Capture failed on BOTH paths.\n' +
-                  `  • Page context: ${domFailureReason || 'unavailable'}\n` +
-                  `  • Screenshot:   ${shotErr?.message || shotErr}\n` +
-                  (needsHost
-                    ? '  → Chrome has not granted this site to the extension. Click the Cheat it till you make it!\n' +
-                      '    extension icon and press Capture once to grant it (one site, one click).\n'
-                    : '') +
-                  '  → Screenshot capture additionally requires Screen Recording permission\n' +
-                  '    (System Settings › Privacy & Security › Screen Recording).',
-              );
-            }
-          }
+          await this.captureScreenAndProcess();
 
         // --- STEALTH SHORTCUTS: no focus, no show, pure IPC dispatch ---
 
@@ -2884,10 +2764,6 @@ export class AppState {
     if (this.notesWindowHelper?.isVisible()) {
       this.sendToWindow(this.notesWindowHelper.getWindow(), 'native-audio-transcript', payload);
     }
-    // Phone mirror shows the same live transcript (no-op when it isn't running).
-    try {
-      PhoneMirrorService.getInstance().publishTranscript(payload);
-    } catch { /* mirror only */ }
   }
 
   /**
@@ -3099,6 +2975,10 @@ export class AppState {
    */
   private packMeetingClock() {
     return getPackMeetingClock(() => {
+      try {
+        const { isProOrTrialActive } = require('./services/proAccess') as typeof import('./services/proAccess');
+        if (isProOrTrialActive()) return;
+      } catch { /* proAccess unavailable — fall through */ }
       try { this.getKnowledgeOrchestrator()?.setKnowledgeMode(false); } catch { /* not running */ }
       try {
         const { ModesManager } = require('./services/ModesManager');
@@ -3122,12 +3002,6 @@ export class AppState {
     // Pauses a background model update for the meeting, resumes it after.
     try { this.legacyCopyUpgrader?.onMeetingStateChanged(this.isMeetingActive); } catch { /* an update never touches a meeting */ }
     this.broadcast('meeting-state-changed', { isActive: this.isMeetingActive });
-    // A new meeting starts without the last one's phone images, as the overlay
-    // starts without its attachments (session-reset).
-    if (this.isMeetingActive) this.phoneImages = [];
-    try {
-      PhoneMirrorService.getInstance().publishMeetingState(this.isMeetingActive);
-    } catch { /* mirror only */ }
   }
 
   // Public so the reference-file upload IPC handler can kick a retry for a
@@ -4539,17 +4413,7 @@ export class AppState {
     live: liveMeetings,
     metadata: () => this.intelligenceManager?.liveMeetingMetadata?.() ?? null,
     activityCount: () => this.intelligenceManager?.getAnswerCount?.() ?? 0,
-    speakerNames: () => {
-      let me = 'Me';
-      let them = 'Speaker 1';
-      try {
-        const { calendarSpeakerLabels } = require('./services/calendar/calendarSessionMatch');
-        const labels = calendarSpeakerLabels(this.intelligenceManager?.liveMeetingMetadata?.()?.calendarEvent, this.currentUserName() ?? undefined);
-        if (labels?.me) me = labels.me;
-        if (labels?.speaker_1) them = labels.speaker_1;
-      } catch { /* the channel names */ }
-      return { me, them };
-    },
+    speakerNames: () => ({ me: 'Me', them: 'Speaker 1' }),
     settings: () => ({
       enabled: SettingsManager.getInstance().get('meetingAutoStopEnabled') ?? true,
       inactivityMinutes: inactivityMinutes(SettingsManager.getInstance().get('meetingInactivityStopMinutes')),
@@ -4644,8 +4508,7 @@ export class AppState {
       const resume = (orchestrator as any)?.activeResume?.structured_data;
       const fromResume = resume?.identity?.name || resume?.name;
       if (typeof fromResume === 'string' && fromResume.trim()) return fromResume;
-      const { CalendarManager } = require('./services/CalendarManager');
-      return CalendarManager.getInstance().getConnectionStatus().name ?? null;
+      return null;
     } catch { return null; }
   }
 
@@ -7804,6 +7667,7 @@ export class AppState {
       quietSinceMs: quietSinceMs(),
       heardSignal: this._systemAudioHeardSignal,
       capturedId,
+      capturedContainerId: peaks.find((p) => p.id === capturedId)?.containerId,
       explicit: !!this._lastRequestedOutputDeviceId,
       defaultId,
       commsId,
@@ -9035,10 +8899,6 @@ export class AppState {
       });
     } else if (metadata) {
       this.intelligenceManager.setMeetingMetadata(metadata);
-      // Which calendar event this is (title, attendees, 1:1 speaker names,
-      // follow-up recipients). Decides at once from the cached list; never
-      // delays the start. See services/calendar/SessionCalendarLinker.ts.
-      linkSessionToCalendar(metadata, () => this.isMeetingActive);
       // "Last time" for a recurring meeting: looked up after the start, never
       // delaying it (services/assist/AssistService.noteMeetingStarted).
       try { getAssistService()?.noteMeetingStarted(metadata, () => this.isMeetingActive && this._meetingGeneration === meetingGeneration); } catch { /* a recap never blocks a start */ }
@@ -9468,7 +9328,6 @@ export class AppState {
   }
 
   private async endMeetingTransition(opts?: { quiet?: boolean; windowless?: boolean }): Promise<void> {
-    cancelSessionCalendarLink();
     // No more speaking reports once Stop is pressed; the save closes what was open.
     // The mic is live again (no meeting-app mute outside a meeting).
     this.stopDesktopCallSpeakers();
@@ -9954,11 +9813,6 @@ export class AppState {
     // answer, trailing tokens) — the latter would clobber the just-finalized
     // row with appended text from a pending setImmediate batch.
     const flushBatchesBeforeFinal = flushBatchesNow;
-
-    // The paired phone gets every answer the overlay gets, streamed as it is
-    // written: Auto Answer, the buttons, coaching cards, corrected code.
-    // Before, only the button IPC handlers published, once finished.
-    wireLiveAnswersToPhone(this.intelligenceManager, () => PhoneMirrorService.getInstance())
 
     // Forward intelligence events to renderer
     this.intelligenceManager.on('assist_update', (insight: string) => {
@@ -10499,16 +10353,6 @@ export class AppState {
    * shown, that the screen is mirrored and Natively is on the other display
    * too. Without that it vanished and came back with no word on why.
    */
-  /**
-   * Show or Hide from the phone mirror (#667): the same toggle as Toggle
-   * Visibility (Cmd+B / Ctrl+B) and the tray's Toggle Window, mirror reveal
-   * included. The phone sends the state it wants, so a repeat or a stale
-   * label does nothing (services/phoneVisibility.ts).
-   */
-  public setVisibilityFromPhone(visible: boolean, requestId?: string): void {
-    this.phoneVisibility?.request(visible, requestId);
-  }
-
   private revealAfterMirrorHide(show: () => void): void {
     const reveal = presentationMirrorGuard?.noteUserReveal();
     if (!(reveal?.restored && this.windowHelper.isVisible())) show();
@@ -10718,9 +10562,6 @@ export class AppState {
 
     const session = this.createScreenshotCaptureSession(captureKind, restoreFocus);
     this.screenshotCaptureInProgress = true;
-    // The phone mirror's Show / Hide button ignores this hide, and a tap
-    // during it waits for the restore (#667).
-    this.phoneVisibility?.holdStart();
 
     try {
       this.hideWindowsForScreenshot(session);
@@ -10738,7 +10579,6 @@ export class AppState {
         this.restoreWindowsAfterScreenshot(session);
       } finally {
         this.screenshotCaptureInProgress = false;
-        this.phoneVisibility?.holdEnd();
       }
     }
   }
@@ -10938,24 +10778,6 @@ export class AppState {
     return this.screenshotHelper.getImagePreview(filepath)
   }
 
-  // Images the phone sent (uploads, and desktop captures it asked for), kept
-  // for the phone's own typed questions: the overlay gets each one through
-  // screenshot-attached, but a phone question never goes through the overlay.
-  // Cleared at meeting start, when the overlay drops its attachments too.
-  private phoneImages: Array<{ path: string; at: number; used: boolean }> = []
-  private static readonly PHONE_IMAGE_TTL_MS = 15 * 60 * 1000
-
-  /** Save a photo or screenshot sent from the phone and attach it to the next answer. */
-  public async receivePhoneImage(image: { data: Buffer; ext: 'jpg' | 'png' | 'webp' }): Promise<string> {
-    // The prefix tells the vision path it is a phone photo/screenshot, which it
-    // sends at a higher resolution than a capture of this screen.
-    const imagePath = await this.screenshotHelper.addExternalImage(image.data, image.ext, {
-      namePrefix: PHONE_IMAGE_PREFIX,
-    })
-    await this.attachImageToMeeting(imagePath)
-    return imagePath
-  }
-
   /**
    * Attach an OS-clipboard image to the overlay tray (issue #351).
    * Empty clipboard → `{ empty: true }`. Otherwise saves via addExternalImage
@@ -10998,27 +10820,10 @@ export class AppState {
   }
 
   /**
-   * Attach an image to the next answer the way a capture taken on this machine
-   * is (the overlay lists it and sends it with its next request), and remember
-   * it for the phone's next typed question. Returns whether a meeting surface
-   * received it. Only the phone comes here, so the attachment is quiet: the
-   * overlay lists it without showing itself on the desktop the phone is
-   * standing in for.
-   */
-  public async attachImageToMeeting(imagePath: string): Promise<boolean> {
-    const delivered = await this.sendAttachedImage(imagePath, { quiet: true })
-    this.phoneImages.push({ path: imagePath, at: Date.now(), used: false })
-    if (this.phoneImages.length > 5) this.phoneImages = this.phoneImages.slice(-5)
-    return delivered
-  }
-
-  /**
    * List an image on the launcher's and overlay's trays so the next answer
-   * sends it. A pasted or dropped image (#351) stops here: phoneImages holds
-   * what the phone sent, and a phone question must not carry a desktop paste.
-   * `quiet` adds it to the trays without the overlay showing itself.
+   * sends it.
    */
-  private async sendAttachedImage(imagePath: string, opts: { quiet?: boolean } = {}): Promise<boolean> {
+  private async sendAttachedImage(imagePath: string): Promise<boolean> {
     let preview = ''
     try {
       preview = await this.getImagePreview(imagePath)
@@ -11030,28 +10835,13 @@ export class AppState {
     let delivered = false
     for (const win of [helper.getLauncherWindow(), helper.getOverlayWindow()]) {
       if (!win || sent.has(win.id)) continue
-      const payload = opts.quiet ? { path: imagePath, preview, quiet: true } : { path: imagePath, preview }
+      const payload = { path: imagePath, preview }
       if (this.sendToWindow(win, 'screenshot-attached', payload)) {
         sent.add(win.id)
         delivered = true
       }
     }
     return delivered
-  }
-
-  /** The phone took this image off the tray: no phone question may use it after this. */
-  public dropPhoneImage(imagePath: string): void {
-    for (const img of this.phoneImages) if (img.path === imagePath) img.used = true
-  }
-
-  /** Images the phone sent that no phone question has used yet (recent, still on disk); marks them used. */
-  public takePhoneChatImages(): string[] {
-    const now = Date.now()
-    const fresh = this.phoneImages.filter(
-      (img) => !img.used && now - img.at < AppState.PHONE_IMAGE_TTL_MS && fs.existsSync(img.path),
-    )
-    for (const img of fresh) img.used = true
-    return fresh.map((img) => img.path)
   }
 
   public async deleteScreenshot(
@@ -13477,16 +13267,6 @@ if (process.env.THINKING_MATRIX === '1') {
     }
   }
 
-  // Main's own calendar refresh (CalendarManager.refreshInBackground): the
-  // reminders no longer depend on the Launcher's renderer asking for the list.
-  const refreshCalendarInBackground = (reason: 'resume' | 'unlock') => {
-    try {
-      void require('./services/CalendarManager').CalendarManager.getInstance().refreshInBackground(reason);
-    } catch (err) {
-      console.warn(`[Main] calendar refresh on ${reason} failed (non-fatal):`, err);
-    }
-  };
-
   // System sleep/wake handling. macOS invalidates CoreAudio AggregateDevice
   // handles on sleep — without this the Process Tap silently stops delivering
   // buffers on resume and the user sits in front of a frozen transcript with
@@ -13537,9 +13317,6 @@ if (process.env.THINKING_MATRIX === '1') {
       } catch (err) {
         console.error('[Main] revalidateShortcuts on resume threw:', err);
       }
-      // Calendar reminders: their timers stood still in sleep. Re-planned at
-      // once, then the list refreshed (not while Undetectable is on).
-      refreshCalendarInBackground('resume');
     });
     powerMonitor.on('suspend', () => {
       console.log('[Main] powerMonitor: system suspending. Captures will be recreated on resume if a meeting is active.');
@@ -13557,7 +13334,6 @@ if (process.env.THINKING_MATRIX === '1') {
       } catch (err) {
         console.error('[Main] revalidateShortcuts on unlock-screen threw:', err);
       }
-      refreshCalendarInBackground('unlock');
     });
   } catch (err) {
     console.warn('[Main] powerMonitor unavailable — sleep/wake recovery disabled:', err);
@@ -13592,43 +13368,6 @@ if (process.env.THINKING_MATRIX === '1') {
   // the overlay first comes up (AppState.overlayCompanions), not here: hidden at
   // launch they held about 100 MB for as long as the app was open (2026-12-24).
 
-  // Restore Phone Mirror service if it was enabled in a previous session.
-  // Failure here is non-fatal — the user can re-enable from Settings.
-  //
-  // DIAGNOSTIC (2026-07-11): NATIVELY_DISABLE_PHONE_MIRROR=1 stops the PhoneMirror
-  // WebSocket server from ever starting. On the Windows repro, the launcher
-  // renderer's native RSS explodes (497→2008MB in ~4s, flat JS heap) within
-  // seconds of `[PhoneMirror] companion extension connected` — the same trigger
-  // in 3 separate logs. This flag lets the (frozen) user boot WITHOUT the WS
-  // server so the phone/companion extension can't connect. If the leak vanishes,
-  // PhoneMirror connect is confirmed as the trigger.
-  const disablePhoneMirrorOnBoot = process.env.NATIVELY_DISABLE_PHONE_MIRROR === '1';
-  // Photos and screenshots sent from the phone join the screenshot queue and
-  // attach to the next answer, like a capture taken on this machine.
-  PhoneMirrorService.getInstance().setPhoneImageHandler((image) => appState.receivePhoneImage(image));
-  // A popup capture's formula images (#645); ⌘/Ctrl+Y gets them from its request.
-  PhoneMirrorService.getInstance().setFormulaImageHandler((images, unreadable) => {
-    void appState.attachFormulaImages(images, unreadable);
-  });
-  // Answers reach the phone rendered as the overlay renders them: markdown,
-  // tables, math and the [[GIST]] chip.
-  PhoneMirrorService.getInstance().setAnswerRenderer(renderPhoneAnswer);
-  if (
-    shouldStartPhoneMirrorOnBoot({
-      disablePhoneMirror: disablePhoneMirrorOnBoot,
-      phoneMirrorEnabled: !!SettingsManager.getInstance().get('phoneMirrorEnabled'),
-    })
-  ) {
-    PhoneMirrorService.getInstance()
-      .start({ exposeOnLan: !!SettingsManager.getInstance().get('phoneMirrorExposeOnLan'), persist: false })
-      .catch((err) => console.error('[Init] PhoneMirror auto-start failed:', err));
-  } else if (disablePhoneMirrorOnBoot) {
-    console.warn('[LeakTest] NATIVELY_DISABLE_PHONE_MIRROR=1 → PhoneMirror WS server NOT started this run');
-  }
-  // Each connected browser reports its open meeting tabs, so a session links to
-  // its calendar event by the meeting link itself (services/meetingDetection).
-  const meetingDetectionOn = SettingsManager.getInstance().get('meetingDetectionEnabled') ?? true;
-  wireExtensionMeetingTabs(PhoneMirrorService.getInstance(), meetingDetectionOn);
 
   // The assist features (services/assist/AssistService.ts): Brief me, the
   // daily brief and You owe, the catch-up after back-to-back meetings, and the
@@ -13647,16 +13386,7 @@ if (process.env.THINKING_MATRIX === '1') {
     kvSet: (key, value) => {
       try { require('./db/DatabaseManager').DatabaseManager.getInstance().setAppState(key, value); } catch { /* kept for this run only */ }
     },
-    identity: () => {
-      let email: string | undefined;
-      let calendarName: string | undefined;
-      try {
-        const status = require('./services/CalendarManager').CalendarManager.getInstance().getConnectionStatus();
-        email = status?.email;
-        calendarName = status?.name;
-      } catch { /* no calendar */ }
-      return buildUserIdentity({ names: [appState.getCurrentUserName(), calendarName], emails: [email] });
-    },
+    identity: () => buildUserIdentity({ names: [appState.getCurrentUserName()], emails: [] }),
     setting: (key) => (SettingsManager.getInstance() as any).get(key),
     meetingActive: () => appState.getIsMeetingActive(),
     modelAllowed: () => {
@@ -13704,7 +13434,7 @@ if (process.env.THINKING_MATRIX === '1') {
     // the meeting recorded with nothing on screen.
     if (!launcher) appState.createWindow({ forMeeting: true });
     appState
-      .startMeeting(req.calendarEventId ? { title: req.title, calendarEventId: req.calendarEventId, source: 'calendar' } : undefined)
+      .startMeeting(undefined)
       .catch((err) => {
         console.error('[Main] Meeting start from a notification failed:', err);
         if (!launcher) appState.getWindowHelper().switchToLauncher(true);
@@ -13720,13 +13450,7 @@ if (process.env.THINKING_MATRIX === '1') {
     onCallSeen: () => appState.speechModelMayBeNeeded('call'),
     muted: () => meetingMuteSync.appShowsMute() || appState.getMeetingAutoStop().goesOnWithoutMic,
     promptsBlocked: () => nativePromptsBlocked(() => appState.getUndetectable()) || appState.getDisguise() !== 'none',
-    events: () => {
-      try {
-        return require('./services/CalendarManager').CalendarManager.getInstance().getCachedEvents(30 * 60_000);
-      } catch {
-        return null;
-      }
-    },
+    events: () => null,
     requestStart: requestMeetingStart,
     notify: electronNotify,
     closeNotification: closeDetectedNotification,
@@ -13744,7 +13468,8 @@ if (process.env.THINKING_MATRIX === '1') {
     autoStart: () => SettingsManager.getInstance().get('meetingAutoStartEnabled') === true,
     lastTimeLine: (event) => require('./services/meeting/recurringMeetings').lastTimeNotificationLine(event),
   });
-  registerMeetingDetection(meetingDetector, PhoneMirrorService.getInstance());
+  const meetingDetectionOn = SettingsManager.getInstance().get('meetingDetectionEnabled') ?? true;
+  registerMeetingDetection(meetingDetector, null);
 
   // Dictation (Settings › Audio, off by default): its shortcut records the
   // mic, transcribes it with the user's speech provider, tidies it with their
@@ -14013,88 +13738,6 @@ if (process.env.THINKING_MATRIX === '1') {
       console.warn('[Main] Placeholder notes cleanup skipped:', e?.message);
     }
   }, 9000);
-
-  // Initialize CalendarManager
-  try {
-    const { CalendarManager } = require('./services/CalendarManager');
-    const calMgr = CalendarManager.getInstance();
-    // Reminders are system notifications (with a chime): their own OS window,
-    // outside content protection, saying "Natively". Not while Undetectable or
-    // a disguise is on (as meeting detection and dictation), and no Start while
-    // a Natively meeting runs. Checked when each one fires, not when it is
-    // scheduled, since either can change during the wait.
-    calMgr.setNotificationSuppressor(
-      () => nativePromptsBlocked(() => appState.getUndetectable()) || appState.getDisguise() !== 'none',
-      () => appState.getIsMeetingActive(),
-    );
-    calMgr.init();
-    // Re-fetched every few minutes by main itself (none while Undetectable:
-    // no calendar traffic then, like the Launcher's poll).
-    calMgr.startBackgroundRefresh(() => nativePromptsBlocked(() => appState.getUndetectable()));
-
-    // The Launcher card and Settings › Calendar follow the connection wherever it changes.
-    require('./services/calendar/calendarConnectionBroadcast').broadcastCalendarConnection(calMgr, () => BrowserWindow.getAllWindows());
-
-    // Notes name the user by first name ("Evin"), not the account's full name.
-    // Meetings saved before that are carried over once per account name, after
-    // their originals are backed up to userData/backups (calendarNameMigration).
-    // Off the boot path, and again whenever Calendar connects (a new account).
-    const runCalendarNameMigration = () => {
-      try {
-        const status = calMgr.getConnectionStatus();
-        if (!status?.connected || !status.name) return;
-        const { runCalendarNameMigration: run } = require('./services/calendar/calendarNameMigration');
-        const { SettingsManager } = require('./services/SettingsManager');
-        const settings = SettingsManager.getInstance();
-        const db = DatabaseManager.getInstance();
-        const changed: string[] = run({
-          fullName: status.name,
-          getDoneFor: () => settings.get('calendarFirstNameMigratedFor'),
-          setDoneFor: (name: string) => { settings.set('calendarFirstNameMigratedFor', name); },
-          listMentioning: (text: string) => db.listMeetingSummariesMentioning(text),
-          replaceDetailedSummary: (id: string, detailed: any) => db.replaceDetailedSummary(id, detailed),
-          backup: (rows: Array<{ id: string; summaryJson: string }>) => {
-            const dir = path.join(app.getPath('userData'), 'backups');
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, `calendar-first-name-${Date.now()}.json`), JSON.stringify(rows, null, 1));
-          },
-        });
-        if (changed.length) console.log(`[Main] Saved notes now use the first name in ${changed.length} meeting(s).`);
-      } catch (e: any) {
-        console.warn('[Main] Calendar first-name migration skipped:', e?.message);
-      }
-    };
-    setTimeout(runCalendarNameMigration, 8000);
-    calMgr.on('connection-changed', (connected: boolean) => { if (connected) runCalendarNameMigration(); });
-
-    calMgr.on('start-meeting-requested', (event: any) => {
-      console.log('[Main] Start meeting requested from calendar notification', event?.id);
-      // Through the renderer's start path, like the Launcher's button (it used
-      // to start in main: default devices, and a mic denial went unhandled).
-      requestMeetingStart({ title: event.title, calendarEventId: event.id, via: 'reminder' });
-    });
-
-    calMgr.on('open-requested', () => {
-      appState.centerAndShowWindow();
-    });
-
-    // The reminder's "Running late": the launcher opens the draft for this
-    // event (App -> Launcher -> assist/AssistToday.tsx). Nothing is sent.
-    calMgr.on('reminder-draft-requested', (event: any) => {
-      showLauncherForReminderDraft({
-        launcher: appState.getWindowHelper().getLauncherWindow(),
-        meetingActive: appState.getIsMeetingActive(),
-        undetectable: appState.getUndetectable(),
-        centerAndShow: () => appState.centerAndShowWindow(),
-        reassertStealth: () => appState.reassertUndetectableStealth(),
-        reassertDock: () => appState.reassertDockPolicy(),
-      }, event);
-    });
-
-    console.log('[Main] CalendarManager initialized');
-  } catch (e) {
-    console.error('[Main] Failed to initialize CalendarManager:', e);
-  }
 
   // Meetings left in the old "Natively" profile folder come across to this one
   // (db/legacyMeetingImport.ts: 2.9.2 moved the folder and the old app, still

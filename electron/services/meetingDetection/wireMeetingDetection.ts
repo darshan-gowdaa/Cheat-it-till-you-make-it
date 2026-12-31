@@ -16,18 +16,9 @@ import { liveMeetings, type LiveMeetingSource } from './liveMeetings';
 import type { Detection } from './detectMeeting';
 import type { ProcessRef, SelfIdentity } from './meetingApps';
 import { MeetingOffers, closeMeansNotNow, type MeetingOfferView } from './meetingOffer';
-import {
-    matchEventByMeetingKeys,
-    matchEventForSession,
-    withoutOtherMeetings,
-    type MatchableEvent,
-} from '../calendar/calendarSessionMatch';
-
 export interface MeetingStartRequest {
     title?: string;
-    calendarEventId?: string;
-    /** Where the start came from: this notification, or the calendar reminder. */
-    via: 'detected' | 'reminder';
+    via: 'detected';
 }
 
 export interface NativeSignals {
@@ -57,14 +48,12 @@ export interface MeetingDetectionDeps {
     muted?: () => boolean;
     /** Undetectable's native-prompt gate, or a disguise. */
     promptsBlocked: () => boolean;
-    /** The calendar's recent list (CalendarManager.getCachedEvents), or null. */
-    events: () => MatchableEvent[] | null;
+    events: () => null;
     requestStart: (req: MeetingStartRequest) => void;
     notify: (n: OsNotification) => boolean;
     live?: LiveMeetingSource;
     now?: () => number;
-    /** "Last time: …" for a recurring event (recurringMeetings.lastTimeNotificationLine), or null. */
-    lastTimeLine?: (event: MatchableEvent) => string | null;
+    lastTimeLine?: (event: unknown) => string | null;
     /** The launcher's "meeting detected" panel: an offer, or null to clear it. */
     showPanel?: (offer: MeetingOfferView | null) => void;
     /** Closes the last notification shown (electronNotify's). */
@@ -77,32 +66,14 @@ export interface MeetingDetectionDeps {
     clearTimeout?: (handle: unknown) => void;
 }
 
-/** What the notification says, and which event a start links to. */
+/** What the notification says for a detected call. */
 export function describeDetection(
     d: Detection,
-    events: MatchableEvent[] | null,
-    nowMs: number,
-    lastTimeLine?: (event: MatchableEvent) => string | null,
+    _events: unknown,
+    _nowMs: number,
+    _lastTimeLine?: (event: unknown) => string | null,
 ): { body: string; start: MeetingStartRequest } {
-    const list = events ?? [];
-    // A recurring meeting's notification also recalls last time, on its own line.
-    const withLastTime = (body: string, event: MatchableEvent | null): string => {
-        if (!event || !lastTimeLine) return body;
-        let line: string | null = null;
-        try { line = lastTimeLine(event); } catch { /* never blocks the prompt */ }
-        return line ? `${body}\n${line}` : body;
-    };
-    // The call's own link names the event: say so, and start linked to it.
-    const exact = d.key ? matchEventByMeetingKeys(list, [d.key], nowMs) : null;
-    if (exact) {
-        return { body: withLastTime(`"${exact.title}" is on in ${d.app}.`, exact), start: { title: exact.title, calendarEventId: exact.id, via: 'detected' } };
-    }
-    // Otherwise name the meeting on the calendar now, if exactly one fits; the
-    // session links to it at start by the same rule.
-    const byTime = matchEventForSession(withoutOtherMeetings(list, d.key ? [d.key] : []), nowMs);
-    const linked = byTime.kind === 'linked' ? byTime.event : null;
-    const name = linked ? linked.title : d.title;
-    return { body: withLastTime(name ? `"${name}" is on in ${d.app}.` : `A ${d.app} call started.`, linked), start: { via: 'detected' } };
+    return { body: d.title ? `"${d.title}" is on in ${d.app}.` : `A ${d.app} call started.`, start: { via: 'detected' } };
 }
 
 export function wireMeetingDetection(deps: MeetingDetectionDeps): MeetingDetector {

@@ -31,7 +31,7 @@ import {
     WHITE_ON_TRANSPARENT_MARKS,
 } from '../ui/aiProviderMarks';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
-import { AGENTROUTER_REFERRAL_URL, FLUXION_REFERRAL_URL } from '../../lib/partnerLinks';
+import { AGENTROUTER_REFERRAL_URL } from '../../lib/partnerLinks';
 import { isKnownFastModel } from '../../lib/fastModelHint.mjs';
 import { compareCredentialStores, credentialStoreName, describeResolveFailure, formatSavedAt } from '../../lib/credentialStoresConflict.mjs';
 import { LiquidGlassBadge } from '../../ui-components/LiquidGlassBadge';
@@ -1570,34 +1570,31 @@ export const AipSwitch: React.FC<AipSwitchProps> = ({
  * were 28 near-identical props copy-pasted five times, so a new prop meant five edits
  * and a missed one was invisible.
  */
+// Free-tier availability checked against provider documentation on 2026-12-31.
 export const CLOUD_PROVIDERS = [
-    { id: 'gemini'   as const, name: 'Gemini',   placeholder: 'AIzaSy...',  url: 'https://aistudio.google.com/app/apikey' },
-    // Also a gateway, but NOT opt-in: 36 models, and its catalogue endpoint is
-    // scoped to the key's group. The one provider here with a second required
-    // setting — see the protocol selector passed as `extraControls` below.
-    // Natively's partner link (sponsor): new sign-ups get $3 in API credit.
-    // Shown as Sidrune AI, Fluxion AI's name since Oct 2026. The id, the stored
-    // key and the API host are unchanged, so existing keys keep working.
-    { id: 'fluxion' as const, name: 'Sidrune AI', placeholder: 'sk-...', url: FLUXION_REFERRAL_URL },
-    // A gateway like Fluxion: four models, key-scoped catalogue, NOT opt-in.
-    // Nothing extra to configure — its protocol is chosen per model. "Get API
-    // key" is Natively's own AgentRouter referral link.
-    { id: 'agentrouter' as const, name: 'AgentRouter', placeholder: 'sk-...', url: AGENTROUTER_REFERRAL_URL },
-    { id: 'groq'     as const, name: 'Groq',     placeholder: 'gsk_...',    url: 'https://console.groq.com/keys' },
-    { id: 'openai'   as const, name: 'OpenAI',   placeholder: 'sk-...',     url: 'https://platform.openai.com/api-keys' },
-    { id: 'claude'   as const, name: 'Claude',   placeholder: 'sk-ant-...', url: 'https://console.anthropic.com/settings/keys' },
-    // Text-only; intentionally NOT part of the screenshot/vision fallback chain.
-    { id: 'deepseek' as const, name: 'DeepSeek', placeholder: 'sk-...',     url: 'https://platform.deepseek.com/api_keys' },
-    { id: 'nvidia_nim' as const, name: 'Nvidia Nim', placeholder: 'nvapi-...', url: 'https://build.nvidia.com' },
-    // A gateway, not a vendor: its model list is opt-in (isOptInModelProvider),
-    // and ONE key here also backs OpenRouter embeddings and reranking.
-    { id: 'openrouter' as const, name: 'OpenRouter', placeholder: 'sk-or-v1-...', url: 'https://openrouter.ai/keys' },
-    // A gateway like AgentRouter: one key fronts four wire protocols, chosen per
-    // model from its catalogue. NOT opt-in. Key format and Console URL from the
-    // inference docs (read 2026-11-19).
-    { id: 'opencode' as const, name: 'OpenCode', placeholder: 'oc_sk_...', url: 'https://opencode.ai/console' },
+    { id: 'gemini' as const, name: 'Gemini', placeholder: 'AIzaSy...', url: 'https://aistudio.google.com/app/apikey', pricingBadge: 'Free tier' },
+    { id: 'groq' as const, name: 'Groq', placeholder: 'gsk_...', url: 'https://console.groq.com/keys', pricingBadge: 'Free tier' },
+    { id: 'openrouter' as const, name: 'OpenRouter', placeholder: 'sk-or-v1-...', url: 'https://openrouter.ai/keys', pricingBadge: 'Free models' },
+    { id: 'nvidia_nim' as const, name: 'Nvidia Nim', placeholder: 'nvapi-...', url: 'https://build.nvidia.com', pricingBadge: 'Free preview' },
+    { id: 'agentrouter' as const, name: 'AgentRouter', placeholder: 'sk-...', url: AGENTROUTER_REFERRAL_URL, pricingBadge: undefined },
+    { id: 'openai' as const, name: 'OpenAI', placeholder: 'sk-...', url: 'https://platform.openai.com/api-keys', pricingBadge: undefined },
+    { id: 'claude' as const, name: 'Claude', placeholder: 'sk-ant-...', url: 'https://console.anthropic.com/settings/keys', pricingBadge: undefined },
+    { id: 'deepseek' as const, name: 'DeepSeek', placeholder: 'sk-...', url: 'https://platform.deepseek.com/api_keys', pricingBadge: undefined },
+    { id: 'opencode' as const, name: 'OpenCode', placeholder: 'oc_sk_...', url: 'https://opencode.ai/console', pricingBadge: undefined },
 ];
 export type CloudProviderId = (typeof CLOUD_PROVIDERS)[number]['id'];
+
+function modelPricingBadge(provider: string, id: string): string | undefined {
+    // https://aistudio.google.com/docs/pricing, https://console.groq.com/docs/rate-limits
+    if (provider === 'gemini' && ['gemini-3.8-flash', 'gemini-3.1-flash-lite'].includes(id)) return 'Free';
+    if (provider === 'groq' && ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].includes(id)) return 'Free';
+    // https://openrouter.ai/docs/guides/routing/model-variants/free
+    if (provider === 'openrouter' && (id.endsWith(':free') || id === 'openrouter/openrouter/free' || id === 'openrouter/free')) return 'Free';
+    // https://docs.api.nvidia.com/nim/docs/run-anywhere
+    if (provider === 'nvidia_nim') return 'Free preview';
+    return undefined;
+}
+
 
 export const AIP_PROVIDER_BRANDS = AI_PROVIDER_BRANDS;
 
@@ -2014,6 +2011,7 @@ export interface AipModelEntry {
     label: string;
     /** A short line shown in place of the raw id (speech models: "Fastest"). */
     description?: string;
+    pricingBadge?: string;
 }
 
 interface AipModelListProps {
@@ -2383,9 +2381,7 @@ export const AipModelList: React.FC<AipModelListProps> = ({
                                             onFocus={() => setActiveIndex(i)}
                                             title={inert
                                                 ? t('At least one model must stay on. Turn the provider off to hide it entirely.')
-                                                // Sidrune's ids carry the internal `fluxion/` routing prefix
-                                                // from before the rebrand; show the id Sidrune itself uses.
-                                                : m.id.replace(/^fluxion\//, '')}
+                                                : m.id}
                                             className="aip-model-toggle"
                                         >
                                             <Check size={11} strokeWidth={2.5} className="aip-model-check" aria-hidden="true" />
@@ -2397,6 +2393,7 @@ export const AipModelList: React.FC<AipModelListProps> = ({
                                                 <span className="aip-model-id truncate">{m.description}</span>
                                             )}
                                         </button>
+                                        {!stale && m.pricingBadge && <AipBadge tone="ok" label={t(m.pricingBadge)} />}
                                         {stale && <AipBadge tone="warn" label={t('Not offered')} />}
                                         {visionState && (
                                             <AipVisionButton
@@ -3384,21 +3381,12 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     const [deepseekApiKey, setDeepseekApiKey] = useState('');
     const [nvidiaNimApiKey, setNvidiaNimApiKey] = useState('');
     const [openrouterApiKey, setOpenrouterApiKey] = useState('');
-    const [fluxionApiKey, setFluxionApiKey] = useState('');
     const [agentrouterApiKey, setAgentrouterApiKey] = useState('');
     // OpenCode — one key, four wire protocols. `opencodeModels` holds the
     // prefixed catalogue ids the saved key can reach; the per-model protocol
     // metadata is persisted main-side where the adapters read it.
     const [opencodeApiKey, setOpencodeApiKey] = useState('');
     const [opencodeModels, setOpencodeModels] = useState<string[]>([]);
-    /**
-     * Which wire protocol the user's Fluxion key speaks, which is a property
-     * of the KEY'S GROUP and is not discoverable from the key itself. Held in
-     * component state (not just written on save) because the card has to show
-     * the stored value when the panel re-opens — a silently wrong protocol is
-     * exactly the failure this control exists to prevent.
-     */
-    const [fluxionProtocol, setFluxionProtocol] = useState<'openai' | 'anthropic'>('openai');
     /**
      * The active speech provider, so the remove-key confirmation can warn when
      * the NVIDIA key it is about to delete is ALSO the one speech is using —
@@ -3451,7 +3439,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
         deepseek: [deepseekApiKey, setDeepseekApiKey],
         nvidia_nim: [nvidiaNimApiKey, setNvidiaNimApiKey],
         openrouter: [openrouterApiKey, setOpenrouterApiKey],
-        fluxion: [fluxionApiKey, setFluxionApiKey],
         agentrouter: [agentrouterApiKey, setAgentrouterApiKey],
         opencode: [opencodeApiKey, setOpencodeApiKey],
     };
@@ -3848,7 +3835,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                         deepseek: creds.hasDeepseekKey || false,
                         nvidia_nim: creds.hasNvidiaNimKey || false,
                         openrouter: (creds as any).hasOpenrouterKey || false,
-                        fluxion: (creds as any).hasFluxionKey || false,
                         agentrouter: (creds as any).hasAgentRouterKey || false,
                         litellm: creds.hasLitellmBaseURL || false,
                         // Base URL, not key: a stock 9Router runs keyless.
@@ -3856,7 +3842,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                         opencode: (creds as any).hasOpencodeKey || false,
                         natively: creds.hasNativelyKey || false
                     });
-                    setActiveSttProvider((creds as any).sttProvider || 'none');
+                    setActiveSttProvider(((creds as any).sttProvider && (creds as any).sttProvider !== 'none') ? (creds as any).sttProvider : 'local-whisper');
                     // Prefill stored LiteLLM config so re-saving doesn't silently reset it.
                     // (baseURL is config, not a secret; the key stays masked/blank = keep.)
                     // Also clear the fields when another window removes the proxy.
@@ -3877,22 +3863,8 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                     // Already prefixed on disk (`openrouter/<vendor>/<model>`), the same
                     // form the model list renders — see the LiteLLM note below.
                     if ((creds as any).openrouterPreferredModel) pm.openrouter = (creds as any).openrouterPreferredModel;
-                    // Already prefixed on disk (`fluxion/<model>`), same rule as above.
-                    if ((creds as any).fluxionPreferredModel) pm.fluxion = (creds as any).fluxionPreferredModel;
                     // Already prefixed on disk (`agentrouter/<model>`), same rule.
                     if ((creds as any).agentrouterPreferredModel) pm.agentrouter = (creds as any).agentrouterPreferredModel;
-                    // Only adopt the stored protocol when a key actually exists.
-                    // loadCredentials re-runs on EVERY credentials-changed broadcast —
-                    // saving a Gemini key on another card fires one — and an
-                    // unconditional set silently reverted a protocol the user had
-                    // picked but not yet saved (there is nothing to persist against
-                    // before a key exists). They would then hit Save and ship the
-                    // default they had explicitly opted out of, with the UI agreeing
-                    // with disk so nothing looked wrong. With a key stored the stored
-                    // value IS the truth, so cross-window sync still converges.
-                    if ((creds as any).hasFluxionKey) {
-                        setFluxionProtocol((creds as any).fluxionProtocol === 'anthropic' ? 'anthropic' : 'openai');
-                    }
                     // Already prefixed on disk (`litellm/<model>`), which is the id the
                     // LiteLLM model list renders — no re-prefixing here or the star lands
                     // on no row at all.
@@ -4030,7 +4002,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
         const push = (id: string, label: string) => {
             if (!id || seen.has(id)) return;
             seen.add(id);
-            out.push({ id, label });
+            out.push({ id, label, pricingBadge: modelPricingBadge(provider, id) });
         };
         // Presets, or for a LIVE_CATALOGUE_PROVIDERS entry with a fetched
         // catalogue, that catalogue alone: its retired presets would only 503.
@@ -4080,7 +4052,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
         // "Litellm/Openai/Gpt 4o".
         (cloudEnabledModels[provider] || []).forEach(id =>
             push(id, (provider === 'litellm' || provider === 'ninerouter' || provider === 'opencode') ? gatewayModelLabel(id) : prettifyModelId(id)));
-        return out;
+        return out.sort((a, b) => Number(Boolean(b.pricingBadge)) - Number(Boolean(a.pricingBadge)));
     }, [cloudFetchedModels, cloudEnabledModels, litellmModels, ninerouterModels, opencodeModels, antigravityModels, codexModelCatalog, codexCliConfig.model, t]);
 
     /**
@@ -4192,7 +4164,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             litellm: [litellmModels, 'LiteLLM'],
             ninerouter: [ninerouterModels, '9Router'],
             opencode: [opencodeModels, 'OpenCode'],
-            fluxion: [cloudFetchedModels.fluxion, 'Sidrune'],
             agentrouter: [cloudFetchedModels.agentrouter, 'AgentRouter'],
         };
         const isOllama = defaultModel.startsWith('ollama-');
@@ -4990,14 +4961,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             if (provider === 'deepseek') result = await window.electronAPI.setDeepseekApiKey(key);
             if (provider === 'nvidia_nim') result = await window.electronAPI.setNvidiaNimApiKey(key);
             if (provider === 'openrouter') result = await window.electronAPI.setOpenrouterApiKey(key);
-            // No protocol is passed: the main process PROBES the key's group and
-            // reports what it found. The group is a property of the key that the
-            // key does not reveal, so asking the user was asking them to guess.
-            if (provider === 'fluxion') {
-                result = await window.electronAPI.setFluxionConfig({ apiKey: key });
-                const detected = (result as { protocol?: 'openai' | 'anthropic' })?.protocol;
-                if (detected) setFluxionProtocol(detected);
-            }
             if (provider === 'agentrouter') result = await window.electronAPI.setAgentRouterApiKey(key);
             if (provider === 'opencode') {
                 result = await window.electronAPI.setOpencodeApiKey(key);
@@ -5226,7 +5189,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             if (provider === 'deepseek') result = await window.electronAPI.setDeepseekApiKey('');
             if (provider === 'nvidia_nim') result = await window.electronAPI.setNvidiaNimApiKey('');
             if (provider === 'openrouter') result = await window.electronAPI.setOpenrouterApiKey('');
-            if (provider === 'fluxion') result = await window.electronAPI.setFluxionConfig({ apiKey: '' });
             if (provider === 'agentrouter') result = await window.electronAPI.setAgentRouterApiKey('');
 
             if (provider === 'opencode') {
@@ -5240,11 +5202,10 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                 setHasStoredKey(prev => ({ ...prev, [provider]: false }));
                 setter('');
                 // NVIDIA's one key backs speech recognition too, so the main
-                // process may have switched the speech provider off. The Audio
-                // tab re-reads on the credentials-changed broadcast and will
-                // show it as off; this only records WHY in the log.
+                // process may have switched speech to Local Models. The Audio
+                // tab re-reads on the credentials-changed broadcast.
                 if (provider === 'nvidia_nim' && (result as { sttProviderCleared?: boolean }).sttProviderCleared) {
-                    console.log('[Settings] NVIDIA key removed — speech recognition switched off (it shared this key)');
+                    console.log('[Settings] NVIDIA key removed — speech recognition switched to Local Models');
                 }
                 // Same shape, one layer deeper: the OpenRouter key also backs
                 // embeddings and reranking, and clearing it reverts an OpenRouter
@@ -5399,7 +5360,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                 return {
                     title: `${t('Remove the')} ${pendingConfirm.provider} ${t('API key?')}`,
                     description: alsoDisablesSpeech
-                        ? t('The stored key is deleted. Speech recognition uses this same key, so it will be switched off too — you will need to pick another speech provider under Audio.')
+                        ? t('The stored key is deleted. Speech recognition uses this same key, so Local Models will be selected under Audio.')
                         : alsoDisablesRetrieval
                             ? t('The stored key is deleted. Embeddings and reranking use this same key, so they will fall back to the local models — you can pick another provider under Intelligence.')
                             : t('The stored key is deleted. You will need to paste it again to re-enable this provider.'),
@@ -5720,7 +5681,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                             <label className="block mb-0 aip-row-title">{t('Cheat it till you make it! AI as backup')}</label>
                             <p className="text-xs aip-muted mt-0.5">
                                 {!hasPlanKey
-                                    ? t('Comes with a Cheat it till you make it! plan. Add your Local API key in Plans & Billing to use it.')
+                                    ? t('Optional backup provider (no key configured).')
                                     : planAiOn
                                         ? t('If your own AI can\'t answer, Cheat it till you make it!\'s AI answers instead. It also runs a few background jobs. Uses your plan\'s AI usage.')
                                         : t('Off. Only your own AI answers. Your plan\'s AI usage isn\'t touched.')}
@@ -5843,13 +5804,14 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
 
                 <div className="aip-cq space-y-4">
 
-                    {CLOUD_PROVIDERS.map(({ id, name, placeholder, url }) => {
+                    {CLOUD_PROVIDERS.map(({ id, name, placeholder, url, pricingBadge }) => {
                         const [keyValue, setKeyValue] = keyFields[id];
                         return (
                             <ProviderCard
                                 key={id}
                                 providerId={id}
                                 providerName={name}
+                                pricingBadge={pricingBadge}
                                 keyPlaceholder={placeholder}
                                 keyUrl={url}
                                 apiKey={keyValue}
@@ -5875,20 +5837,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                                 savingStatus={!!savingStatus[id]}
                                 savedStatus={!!savedStatus[id]}
                                 onPreferredModelChange={(model) => setPreferredModels(prev => ({ ...prev, [id]: model }))}
-                                extraControls={id !== 'fluxion' || !hasStoredKey.fluxion ? undefined : (
-                                    /* One muted line, not a label + two buttons + a hint.
-                                       The protocol is DETECTED from the key's group on save
-                                       (see detectFluxionProtocol), so there is nothing here
-                                       for the user to decide — this only reports what was
-                                       found, the way a resolved value should. */
-                                    <div className="aip-provider-row">
-                                        <span className="text-[11px] aip-muted">
-                                            {t('API format')}: {fluxionProtocol === 'anthropic' ? t('Anthropic') : t('OpenAI')}
-                                            {' · '}
-                                            {t('detected from your key')}
-                                        </span>
-                                    </div>
-                                )}
                             />
                         );
                     })}

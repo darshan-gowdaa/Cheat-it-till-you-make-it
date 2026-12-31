@@ -48,7 +48,7 @@ const GATEWAYS_NOW_DISPATCHABLE = [
   ['openrouter/google/gemini-3.8-flash', 'openrouter'],
   ['litellm/azure-openai-gpt4', 'litellm'],
   ['nvidia_nim/openai/gpt-oss-20b', 'nvidia_nim'],
-  ['fluxion/gpt-5.5', 'fluxion'],
+  ['fluxion/gpt-5.5', null],
 ];
 
 // Still no branch, and the picker must not offer these.

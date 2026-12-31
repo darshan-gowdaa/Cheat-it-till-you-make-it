@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-    AppWindow, ArrowRight, AudioLines, Brain, CalendarCheck, Code, Crop, Eye, FileText, FlaskConical, Ghost, Globe, Info,
+    AppWindow, ArrowRight, AudioLines, Brain, Code, Crop, Eye, FileText, FlaskConical, Ghost, Globe, Info,
     Keyboard, LayoutGrid, ListOrdered, Mail, MessageSquareText, MonitorUp, MousePointerClick, Move, NotebookPen, PanelTop,
     Pin, Play, Plug, PointerOff, Search, Share2, ShieldCheck, Smartphone, TextCursorInput, TriangleAlert,
 } from 'lucide-react';
@@ -202,10 +202,10 @@ function useSetupStatus(platform: HelpPlatform): SetupStatus {
         missingPermissions: checkFailed ? [] : missingPermissions(platform, check),
         speech: speechStep(platform, creds),
         model: modelStep(creds, llm),
-        mode: modeStep(contextUnlocked(license, trial), activeMode),
-        profile: profileStep(contextUnlocked(license, trial), profile),
+        mode: modeStep(true, activeMode),
+        profile: profileStep(true, profile),
         loaded: !!creds && !!llm && (!!check || checkFailed)
-            && !!license && !!trial && activeMode !== undefined && profile !== undefined,
+            && activeMode !== undefined && profile !== undefined,
     };
 }
 
@@ -285,7 +285,7 @@ const HelpPane: React.FC<{
     shortcuts: ShortcutConfig;
     t: (text: string) => string;
     tones: ReturnType<typeof useSettingsTones>;
-}> = ({ platform, onNavigate, onOpenModes, onOpenProfile, onShowGuide, shortcuts, t, tones }) => {
+}> = ({ platform, onNavigate, onOpenModes, onOpenProfile: _onOpenProfile, onShowGuide: _onShowGuide, shortcuts, t, tones }) => {
     const facts = getPlatformFacts(platform);
     const rowCopy = getRowCopy(platform);
     const permissions = getPermissions(platform);
@@ -307,11 +307,9 @@ const HelpPane: React.FC<{
     const clip = (id: keyof typeof HELP_CLIPS): HelpClipEntry | null => (facts.clips[id] ? HELP_CLIPS[id] : null);
     const answerClip = clip('answer');
     const autoAnswerClip = clip('autoanswer');
-    const calendarClip = clip('calendar');
     const speechClip = clip('speech');
     const modelClip = clip('model');
     const retrievalClip = clip('retrieval');
-    const phoneClip = clip('phone');
     const modesClip = clip('modes');
     const profileClip = clip('profile');
     const stealthClip = clip('stealth');
@@ -321,7 +319,6 @@ const HelpPane: React.FC<{
     const overlayClip = clip('overlay');
     const buttonsClip = clip('buttons');
     const notepadClip = clip('notepad');
-    const syncClip = clip('sync');
     const followupClip = clip('followup');
     const shareClip = clip('share');
     const mcpClip = clip('mcp');
@@ -509,47 +506,6 @@ const HelpPane: React.FC<{
             ),
         },
         {
-            id: 'calendar',
-            group: 'setup',
-            icon: <CalendarCheck size={20} />,
-            title: t('Calendar'),
-            description: t('Your next meetings, and notes that know which meeting they were.'),
-            keywords: 'google outlook apple ics link events detect meetings zoom teams meet webex start automatically remind shared screens snapshot end automatically',
-            body: (
-                <>
-                    {calendarClip && <HelpClip clip={calendarClip} label={calendarClip.label} />}
-                    <HelpSteps
-                        steps={[
-                            <>
-                                In <HelpPath parts={['Calendar']} />, press Connect next to Google Calendar, Outlook
-                                {facts.appleCalendar ? ', Apple Calendar' : ''} or a calendar link. Cheat it till you make it! only reads your events.
-                            </>,
-                            'Your next meetings appear there and on the Launcher. In Calendar, from 15 minutes before one starts, its Start button starts a session linked to it.',
-                            "A linked session takes the event's title and attendees. Your voice is labelled with your first name, and in a one-to-one the other person's is too.",
-                        ]}
-                    />
-                    <p>
-                        To change the link, press the calendar chip on a meeting's page and pick the event, or Not a calendar
-                        meeting.
-                    </p>
-                    <HelpSubhead>Detect meetings</HelpSubhead>
-                    <p>
-                        On by default, with or without a calendar: when a call starts in Zoom, Teams, Meet, Webex, Slack or another call
-                        app, a Meeting detected card offers Start or Not now. It stays quiet while Undetectable is on.
-                        {facts.meetingDetection && <> {facts.meetingDetection}</>}
-                    </p>
-                    <HelpDefinitions
-                        items={[
-                            { term: 'Start automatically', detail: 'Starts after 10 seconds unless you press Not now.' },
-                            { term: 'Remind me before meetings', detail: 'A reminder a few minutes before an event. Shown once a calendar is connected.' },
-                            { term: 'End meetings automatically', detail: 'Ends the session when the call ends.' },
-                            { term: 'Snapshot shared screens', detail: 'Off by default. When someone else shares a screen in Zoom or Teams, your vision model describes it in the notes. Paused while Undetectable is on.' },
-                        ]}
-                    />
-                </>
-            ),
-        },
-        {
             id: 'modes',
             group: 'setup',
             icon: <LayoutGrid size={20} />,
@@ -566,10 +522,6 @@ const HelpPane: React.FC<{
                     <p>
                         Reference files give a mode documents to answer from, and Deactivate returns to Cheat it till you make it!'s default. With a mode
                         active, suggestions such as Suggest response appear at the top of the overlay.
-                    </p>
-                    <p>
-                        Modes and Profile Intelligence are part of Cheat it till you make it!, in <HelpPath parts={['Plans & Billing']} />; a free trial
-                        opens both.
                     </p>
                 </>
             ),
@@ -850,46 +802,6 @@ const HelpPane: React.FC<{
             ),
         },
         {
-            id: 'phone',
-            group: 'meeting',
-            icon: <Smartphone size={20} />,
-            title: t('Phone and browser'),
-            description: t('The overlay on your phone, and web pages sent to Cheat it till you make it!.'),
-            keywords: 'phone mirror companion pair qr code lan wifi chrome extension page capture smart browser context coding problem',
-            body: (
-                <>
-                    {phoneClip && <HelpClip clip={phoneClip} label={phoneClip.label} />}
-                    <p>
-                        Phone Mirror shows the live transcript and each answer as it is written, with the overlay's buttons: tap What to Say
-                        for an answer, ask in the text box, or send a photo or screenshot from the phone. Clearing the screen there clears
-                        only the phone.
-                    </p>
-                    <HelpSubhead>Pair a phone</HelpSubhead>
-                    {syncClip ? (
-                        <>
-                            <HelpClip clip={syncClip} label={syncClip.label} />
-                            <p>
-                                In <HelpPath parts={['Companion']} />, Allow LAN access lets your phone reach it over the same Wi-Fi. Scan the
-                                code with your phone's camera.
-                            </p>
-                        </>
-                    ) : (
-                        <HelpSteps
-                            steps={[
-                                <>In <HelpPath parts={['Companion']} />, turn on Enable Phone Mirror.</>,
-                                'Turn on Allow LAN access so your phone can reach it over the same Wi-Fi.',
-                                "On Pair a phone, press Show code and scan it with your phone's camera.",
-                            ]}
-                        />
-                    )}
-                    <SettingsNotice tone={tones.warn} icon={<TriangleAlert size={14} />} className="mb-0">
-                        Allow LAN access only on networks you trust. Anyone with the pairing link can read your answers until you
-                        press Reset pairing.
-                    </SettingsNotice>
-                </>
-            ),
-        },
-        {
             id: 'verify',
             group: 'meeting',
             icon: <Code size={20} />,
@@ -971,7 +883,6 @@ const HelpPane: React.FC<{
                             ]}
                         />
                     )}
-                    <p>When the meeting is linked to a calendar event, its attendees fill To.</p>
                     <HelpSubhead>In your style</HelpSubhead>
                     <p>
                         In Modes, each mode has Follow-ups in your style: paste an email you wrote and press Add sample. Follow-ups you
@@ -1129,22 +1040,6 @@ const HelpPane: React.FC<{
                     title={t('Get started')}
                     subtitle={t('Cheat it till you make it! needs permissions, a speech provider and an AI model.')}
                 />
-                {/* The whole setup, start to finish, on video — first, so someone
-                    who would rather watch than read finds it before the steps.
-                    The film's thumbnail is the row's tile, cropped to the
-                    presenter, so the row keeps the same rhythm as the steps. */}
-                <div className={ROW_GROUP}>
-                    {/* The first-run guide, again: one real meeting, step by step
-                        (components/guide). */}
-                    {onShowGuide && (
-                        <SettingsRow
-                            icon={<NativelyGlyph />}
-                            title={t('Show the guide again')}
-                            description={t('Walks you through your first meeting, one step at a time.')}
-                            control={<GoButton label={t('Start')} onClick={onShowGuide} />}
-                        />
-                    )}
-                </div>
                 <SettingsMotionReady.Provider value={setupReady}>
                 {showMeter && (
                     <HelpSetupMeter
@@ -1198,18 +1093,6 @@ const HelpPane: React.FC<{
                         descriptionKey={status.mode.detail}
                         control={onOpenModes && <GoButton label={t('Modes')} onClick={onOpenModes} />}
                     />
-                    <SettingsRow
-                        icon={<ProfileIntelligenceIcon size={20} />}
-                        title={t('Add your résumé')}
-                        badge={
-                            <Presence kind="badge" id={status.profile.state === 'locked' ? 'pro' : 'optional'}>
-                                <LiquidGlassBadge variant="neutral">{status.profile.state === 'locked' ? t('Pro') : t('Optional')}</LiquidGlassBadge>
-                            </Presence>
-                        }
-                        description={t(status.profile.detail)}
-                        descriptionKey={status.profile.detail}
-                        control={onOpenProfile && <GoButton label={t('Profile')} onClick={onOpenProfile} />}
-                    />
                 </div>
                 </SettingsMotionReady.Provider>
                 {/* How Natively works: the answer path as a figure on every
@@ -1258,9 +1141,6 @@ const HelpPane: React.FC<{
                     <SettingsRow icon={<AppWindow size={20} />} title={t('Active window screenshot')}
                         description={t('Attaches only the window you are working in. Set its key in Keybinds.')}
                         control={<HelpKeys keys={shortcuts.activeWindowScreenshot ?? []} />} />
-                    <SettingsRow icon={<Globe size={20} />} title={t('Send this web page')}
-                        description={t('Sends the page in your browser, through the Companion extension.')}
-                        control={<HelpKeys keys={shortcuts.capturePage ?? []} />} />
                     <SettingsRow icon={<PointerOff size={20} />} title={t('Mouse passthrough')}
                         description={t('Clicks go through the overlay. Press again to click it.')}
                         control={<HelpKeys keys={shortcuts.toggleMousePassthrough ?? []} />} />

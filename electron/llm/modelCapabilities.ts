@@ -228,7 +228,11 @@ export function getModelCapabilities(modelId: string, isOllama: boolean): ModelC
   // gateway-proxied model is classified as the model it actually is.
   // `name` keeps the original so UI and log lines still say which route it came
   // from. Ollama ids are never prefixed, so this is a no-op on that branch.
-  const id = stripProviderRoutingPrefix(modelId || '');
+  const rawId = stripProviderRoutingPrefix(modelId || '');
+  // `codex-cli:<model>` wraps a real OpenAI/Codex model id (`codex-cli:gpt-6-luna`).
+  // Unwrap it when not Ollama so `isCloudIdentifier` and vision rules see the bare
+  // model id without treating it as a gateway-routed proxy id.
+  const id = !isOllama ? rawId.replace(/^codex-cli:/i, '') : rawId;
   // `models/gemini-2.5-flash` is Gemini's own listing form of `gemini-2.5-flash`
   // (isCloudIdentifier already accepts it), so every rule below sees it bare.
   const lower = id.toLowerCase().replace(/^models\//, '');
@@ -244,7 +248,7 @@ export function getModelCapabilities(modelId: string, isOllama: boolean): ModelC
   // false no longer buys a gateway an early refusal: Code Hint's gate is gone
   // since 2026-10-01, and the vision chain seats a SELECTED LiteLLM/NIM model
   // whatever this says — see the known gap noted in CodeHintLLM.ts.)
-  const isGatewayRouted = id !== (modelId || '');
+  const isGatewayRouted = rawId !== (modelId || '');
   const gatewayVisionHint = isGatewayRouted && modelNameSuggestsVision(id);
 
   if (isOllama) {

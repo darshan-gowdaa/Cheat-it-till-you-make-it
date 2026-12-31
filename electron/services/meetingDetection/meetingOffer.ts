@@ -24,8 +24,7 @@
 
 export interface MeetingStartRequestLike {
     title?: string;
-    calendarEventId?: string;
-    via: 'detected' | 'reminder';
+    via: 'detected';
 }
 
 /** What the launcher's panel shows. */

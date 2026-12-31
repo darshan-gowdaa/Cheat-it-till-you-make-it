@@ -529,6 +529,9 @@ export class HindsightManager {
       const cfg = this.getHindsightConfig();
       if (cfg && !isLocalTarget(cfg.baseUrl)) return null;
       if (explicit) return explicit;
+      // Windows installations use Hindsight's native executable from PATH.
+      // The source-only Bash launcher is not part of the Windows installer.
+      if (process.platform === 'win32') return 'hindsight-api --host 127.0.0.1';
       // Zero-config fallback: run the bundled launcher IFF it exists on disk. Quote the path
       // (it's absolute and may contain spaces, e.g. "/Users/.../Application Support/...").
       const script = this.locateLauncherScript();
@@ -759,6 +762,31 @@ export class HindsightManager {
     return extra;
   }
 
+  private configureNativeServerEnv(env: NodeJS.ProcessEnv): void {
+    // Preserve explicit Hindsight configuration supplied by the user.
+    if (env.HINDSIGHT_API_LLM_PROVIDER || env.HINDSIGHT_API_LLM_API_KEY) return;
+    const providers = [
+      ['gemini', 'GEMINI_API_KEY'],
+      ['openai', 'OPENAI_API_KEY'],
+      ['anthropic', 'ANTHROPIC_API_KEY'],
+      ['deepseek', 'DEEPSEEK_API_KEY'],
+      ['groq', 'GROQ_API_KEY'],
+    ];
+    for (const [provider, key] of providers) {
+      if (!env[key]) continue;
+      env.HINDSIGHT_API_LLM_PROVIDER = provider;
+      env.HINDSIGHT_API_LLM_API_KEY = env[key];
+      if (provider === 'openai') {
+        env.HINDSIGHT_API_LLM_BASE_URL ||= env.OPENAI_API_BASE || env.LITELLM_BASE_URL;
+      }
+      return;
+    }
+    if (env.HINDSIGHT_LLM_ENABLE_OLLAMA === 'true') {
+      env.HINDSIGHT_API_LLM_PROVIDER = 'ollama';
+      env.HINDSIGHT_API_LLM_BASE_URL ||= env.HINDSIGHT_LLM_OLLAMA_BASE;
+    }
+  }
+
   /** Resolve a writable path for the spawned server's log. Prefers the app's userData dir
    *  (works in a packaged build); falls back to the OS temp dir. Null only if both fail. */
   private resolveServerLogPath(): string | null {
@@ -898,7 +926,7 @@ export class HindsightManager {
     // character. Allowlist argv[0] to a known-safe set: the bundled bash launcher,
     // node/python for hypothetical custom launchers. ANY other binary → reject. The
     // bundled auto-spawn path uses `bash <abs path>/hindsight-start.sh` which passes.
-    const SAFE_BINARIES = new Set(['bash', 'sh', 'node', 'python', 'python3']);
+    const SAFE_BINARIES = new Set(['bash', 'sh', 'node', 'python', 'python3', 'hindsight-api', 'hindsight-api.exe']);
     const base = (argv[0].split(/[\\/]/).pop() || '').toLowerCase();
     if (!SAFE_BINARIES.has(base)) return null;
     // Also reject `bash -c <command>` and `bash -lc <command>` explicitly — even
@@ -967,6 +995,10 @@ export class HindsightManager {
       // process leaks user credentials into a server the user does not own.
       const cfg = this.getHindsightConfig();
       const credsEnv = (cfg && !isLocalTarget(cfg.baseUrl)) ? {} : this.buildCredentialEnv();
+      const childEnv: NodeJS.ProcessEnv = { ...process.env, PATH: this.augmentPath(), ...credsEnv };
+      if (isWin && argv && /^hindsight-api(?:\.exe)?$/i.test(argv[0].split(/[\\/]/).pop() || '')) {
+        this.configureNativeServerEnv(childEnv);
+      }
 
       const spawnOpts = {
         detached: !isWin,   // own process group on POSIX for group-kill on quit
@@ -977,7 +1009,7 @@ export class HindsightManager {
         // packaged app doesn't need .env or manual GEMINI_API_KEY exports. The shell
         // script (hindsight-start.sh) picks these up and builds the litellm router.
         // augmentPath() fixes the Finder-launch minimal-PATH caveat (python3 not found).
-        env: { ...process.env, PATH: this.augmentPath(), ...credsEnv },
+        env: childEnv,
       };
       this.serverProcess = allowShell
         // Legacy shell form (opt-in via HINDSIGHT_SERVER_COMMAND_ALLOW_SHELL=true).

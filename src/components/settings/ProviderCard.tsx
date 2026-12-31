@@ -6,7 +6,7 @@ import { Trash2, AlertCircle, ExternalLink, Loader2, Check, KeyRound } from 'luc
 // src/components/settings/ EXACTLY equal its GUARDED_FILES list, so adding a file
 // here fails that suite. The resulting import cycle is safe — every reference
 // below is inside a render function, never at module-evaluation time.
-import { AipSwitch, AipProviderMark, AipModelList, AipPassedCheck } from './AIProvidersSettings';
+import { AipSwitch, AipProviderMark, AipModelList, AipPassedCheck, AipBadge } from './AIProvidersSettings';
 import { Presence, SettingsMotionReady, SwapLabel } from './SettingsRow';
 import { isOptInModelProvider } from '../../utils/modelUtils';
 
@@ -16,12 +16,12 @@ interface FetchedModel {
 }
 
 interface ProviderCardProps {
-    providerId: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode';
+    providerId: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode';
     /** Provider switched off in Settings — keeps the key, hides the models. */
     isDisabled?: boolean;
     onToggleDisabled?: (enabled: boolean) => void;
     /** The provider's full model universe: presets ∪ catalog ∪ allow-listed ids. */
-    selectableModels?: { id: string; label: string }[];
+    selectableModels?: { id: string; label: string; pricingBadge?: string }[];
     /**
      * Allow-list of model ids. Empty means ALL of `selectableModels` for most
      * providers — but NOTHING for an opt-in one (OpenRouter), whose catalogue is
@@ -40,6 +40,7 @@ interface ProviderCardProps {
     /** Timestamp when this provider's catalog was last fetched. */
     fetchedAt?: number;
     providerName: string;
+    pricingBadge?: string;
     apiKey: string;
     preferredModel?: string;
     hasStoredKey: boolean;
@@ -56,19 +57,6 @@ interface ProviderCardProps {
     keyPlaceholder: string;
     keyUrl: string;
     onPreferredModelChange?: (modelId: string) => void;
-    /**
-     * Provider-specific settings rendered between the key row and the Test row.
-     * Exists for exactly one provider: Fluxion needs a wire-protocol choice
-     * alongside its key, because the protocol is a property of the key's group
-     * and cannot be read back from the key.
-     *
-     * A slot rather than a `fluxionProtocol` prop on purpose — this table drives
-     * eight cards, and the comment on CLOUD_PROVIDERS records that a new prop
-     * used to mean five edits with a missed one invisible. Keeping the control
-     * itself in AIProvidersSettings.tsx keeps that state where the rest of the
-     * panel's state already lives.
-     */
-    extraControls?: React.ReactNode;
 }
 
 export const ProviderCard: React.FC<ProviderCardProps> = ({
@@ -84,6 +72,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     hasCatalog,
     fetchedAt,
     providerName,
+    pricingBadge,
     apiKey,
     preferredModel,
     hasStoredKey,
@@ -99,7 +88,6 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     keyPlaceholder,
     keyUrl,
     onPreferredModelChange,
-    extraControls,
 }) => {
     const t = useT();
     const [isFetching, setIsFetching] = useState(false);
@@ -211,6 +199,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                     card's heading, uppercased, made an entity read as a form label. The
                     input keeps its aria-label, so nothing is lost to a screen reader. */}
                 <h4 className="aip-card-title truncate min-w-0">{providerName}</h4>
+                {pricingBadge && <AipBadge tone="ok" label={t(pricingBadge)} />}
 
                 {/* Get Key stays here permanently now that Test has moved back down to
                     the body row. Key rotation is real, so the signpost is still useful
@@ -305,7 +294,6 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
 
             </div>
 
-            {extraControls}
 
             {/* Second row: Test leads, MODELS beside it — the arrangement these two had
                 before the redesign. Costs 40px against putting Test after the trash on

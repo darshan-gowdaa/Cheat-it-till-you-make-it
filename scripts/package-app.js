@@ -176,21 +176,6 @@ function recoverFromKilledRun() {
   try { fs.unlinkSync(DISGUISE_MARKER); } catch { /* already cleared */ }
 }
 
-// An installer built without the calendar client secret ships a calendar that
-// can never connect (scripts/lib/calendar-client-secret.cjs). Stop before
-// electron-builder runs, so the native addons are never touched. Unpacked `dir`
-// builds are local and CI smoke builds, which cannot see the secret: warn only.
-{
-  const { calendarSecretProblem, isUnpackedDirBuild } = require('./lib/calendar-client-secret.cjs');
-  const problem = calendarSecretProblem(path.join(__dirname, '..'));
-  if (problem && isUnpackedDirBuild(builderArgs)) {
-    console.warn(`[package-app] WARNING: calendar sync will not work in this build. ${problem}`);
-  } else if (problem) {
-    console.error(`[package-app] Refusing to package: ${problem}`);
-    process.exit(1);
-  }
-}
-
 // A build made without the private premium/ submodule (a plain clone of the
 // public repository) runs fine in development but has no premium features
 // (scripts/lib/premium-presence.cjs). Never make an installer from one. Unpacked
@@ -198,7 +183,7 @@ function recoverFromKilledRun() {
 // warn only.
 {
   const { premiumPackagingProblem } = require('./lib/premium-presence.cjs');
-  const { isUnpackedDirBuild } = require('./lib/calendar-client-secret.cjs');
+  const isUnpackedDirBuild = (args) => args.includes('--dir') || args.includes('dir');
   const problem = premiumPackagingProblem(path.join(__dirname, '..'));
   if (problem && isUnpackedDirBuild(builderArgs)) {
     console.warn(`[package-app] WARNING: this build has no premium features. ${problem}`);

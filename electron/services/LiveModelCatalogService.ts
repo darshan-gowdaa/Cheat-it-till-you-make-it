@@ -21,7 +21,6 @@ export type LiveCatalogProvider =
     | 'deepseek'
     | 'nvidia_nim'
     | 'openrouter'
-    | 'fluxion'
     | 'agentrouter'
     | 'opencode';
 
@@ -110,7 +109,6 @@ export class LiveModelCatalogService {
             case 'deepseek': return cm.getDeepseekApiKey?.() || '';
             case 'nvidia_nim': return cm.getNvidiaNimApiKey?.() || '';
             case 'openrouter': return cm.getOpenrouterApiKey?.() || '';
-            case 'fluxion': return cm.getFluxionApiKey?.() || '';
             case 'agentrouter': return cm.getAgentRouterApiKey?.() || '';
             case 'opencode': return cm.getOpencodeApiKey?.() || '';
             default: return '';
@@ -236,7 +234,6 @@ export class LiveModelCatalogService {
             'deepseek',
             'nvidia_nim',
             'openrouter',
-            'fluxion',
             'agentrouter',
             'opencode',
         ];

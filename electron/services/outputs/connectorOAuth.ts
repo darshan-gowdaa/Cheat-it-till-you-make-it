@@ -18,7 +18,7 @@ import { ConnectionError, describeConnectionError, errorKindOf, httpRequest, typ
 import type { ConnectionsStore, OAuthTokenService } from './connectionsStore';
 import { isSlackWebhookUrl } from './slack';
 import { normaliseSalesforceInstanceUrl } from './crm';
-import { runLoopbackAuth } from '../calendar/providers/loopbackOAuth';
+import { runLoopbackAuth } from '../oauth/loopbackOAuth';
 import type { ConnectorCallbackProvider } from '../oauth/callbackPage';
 import type { OAuthConnectorService, OutputResult } from '../../../src/types/meetingOutputs';
 

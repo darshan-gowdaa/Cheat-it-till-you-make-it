@@ -46,7 +46,7 @@ function AnswerBox({ minRows, ...props }: React.TextareaHTMLAttributes<HTMLTextA
 const BIO_MAX = 600;
 
 /** "About you": the bio meeting summaries and live answers read. Saved on blur, Save or ⌘/Ctrl+Enter, like a Cue Card. */
-function AboutYouCard({ hasAccess }: { hasAccess: boolean }) {
+function AboutYouCard({ hasAccess: _hasAccess }: { hasAccess: boolean }) {
     const [value, setValue] = useState('');
     const [saved, setSaved] = useState('');
     const [justSaved, setJustSaved] = useState(false);
@@ -72,7 +72,7 @@ function AboutYouCard({ hasAccess }: { hasAccess: boolean }) {
         setError('');
         const res = await api()?.userBioSet?.(clean).catch(() => undefined);
         if (!live.current) return;
-        if (!res?.success) { setError(res?.error === 'pro_required' ? 'About you needs Pro.' : 'That could not be saved.'); return; }
+        if (!res?.success) { setError('That could not be saved.'); return; }
         const stored = String(res.bio ?? clean);
         setSaved(stored);
         if (valueRef.current.trim().slice(0, BIO_MAX) === clean) setValue(stored);
@@ -80,8 +80,7 @@ function AboutYouCard({ hasAccess }: { hasAccess: boolean }) {
     };
 
     const dirty = value.trim() !== saved;
-    // Not "Saved" without access: the text is kept but nothing reads it.
-    const isSaved = !!saved && !dirty && hasAccess;
+    const isSaved = !!saved && !dirty;
     const remaining = BIO_MAX - value.length;
 
     return (
@@ -100,7 +99,6 @@ function AboutYouCard({ hasAccess }: { hasAccess: boolean }) {
                     minRows={3}
                     maxLength={BIO_MAX}
                     value={value}
-                    disabled={!hasAccess}
                     placeholder="Head of Product at Acme. I run the weekly roadmap review and care most about customer commitments and dates."
                     onChange={(e) => setValue(e.target.value.slice(0, BIO_MAX))}
                     onBlur={(e) => { if (dirty) void save(e.currentTarget.value); }}
@@ -117,7 +115,7 @@ function AboutYouCard({ hasAccess }: { hasAccess: boolean }) {
                         {error || (remaining <= COUNT_FROM_REMAINING ? `${remaining} characters left` : '')}
                     </span>
                     {dirty && (
-                        <button className="pi-pill-btn pi-pill-btn--primary pi-press" disabled={!hasAccess} onMouseDown={(e) => e.preventDefault()} onClick={() => void save(value)}>
+                        <button className="pi-pill-btn pi-pill-btn--primary pi-press" onMouseDown={(e) => e.preventDefault()} onClick={() => void save(value)}>
                             Save
                         </button>
                     )}

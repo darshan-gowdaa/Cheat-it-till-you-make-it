@@ -97,8 +97,8 @@ test('STT Answer Now awaits finalization, bypasses RAG, and marks image-only tur
 test('What-to-Say forwards recent interviewer STT and never auto-captures a page before Direct dispatch', () => {
   const body = section('const handleWhatToSay = async', 'const handleFollowUp = async');
   const directBranch = body.indexOf('if (directAssistEnabled) {');
-  const autoCapture = body.indexOf('phoneMirrorRequestAutoContext');
-  assert.ok(directBranch >= 0 && autoCapture > directBranch, 'Direct WTA must precede legacy auto capture');
+  assert.ok(directBranch >= 0, 'Direct WTA branch is present');
+  assert.doesNotMatch(body, /window\.electronAPI[^\n]*phoneMirrorRequestAutoContext/);
   assert.match(body, /const directTranscriptSnapshot = pendingRollingPartialRef\.current/);
   assert.match(body, /const interviewerRequest = directTranscriptSnapshot/);
   assert.match(body, /buildDirectWhatToSayPayload\(\{\s*interviewerRequest,\s*dynamicPromptInstruction,\s*hasScreenshots,/);
@@ -169,12 +169,11 @@ test('requestId guards accept equal-sequence done and retain ownership until the
   );
 });
 
-test('late legacy provider, phone and intelligence events cannot mix into a Direct row', () => {
+test('late legacy provider and intelligence events cannot mix into a Direct row', () => {
   const guardedCallbacks = [
     'window.electronAPI.onGeminiStreamToken((token, meta) => {',
     'window.electronAPI.onGeminiStreamDone((data) => {',
     'window.electronAPI.onGeminiStreamError((error, meta?',
-    'window.electronAPI.onPhoneMirrorIncomingChat(({ message, streamId }) => {',
     'window.electronAPI.onIntelligenceSuggestedAnswerToken((data) => {',
     'window.electronAPI.onIntelligenceSuggestedAnswer((data) => {',
     'window.electronAPI.onIntelligenceSuggestedAnswerDiscard?.((data) => {', // F-CTX-09: carries generationId

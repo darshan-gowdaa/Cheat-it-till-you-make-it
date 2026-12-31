@@ -4490,14 +4490,6 @@
           "type": "number",
           "meaning": "9Router: the output limit set, in tokens."
         },
-        "fluxion_protocol": {
-          "type": "string",
-          "meaning": "Fluxion: the protocol picked.",
-          "values": [
-            "openai",
-            "anthropic"
-          ]
-        },
         "codex_model": {
           "type": "string",
           "meaning": "Codex command line: its model. Only when it is used, as the three below."

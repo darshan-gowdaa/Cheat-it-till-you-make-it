@@ -62,11 +62,6 @@ pub mod main_stack;
 // by side; read on a worker thread.
 pub mod call_tree;
 
-// Apple Calendar for Natively's calendar sources: EventKit's permission and the
-// events of every calendar the Calendar app shows, read on a worker thread.
-// macOS only; every other OS answers "unsupported" / null with the same exports.
-pub mod calendar_events;
-
 #[cfg(target_os = "macos")]
 pub mod keyboard_tap;
 
@@ -1256,6 +1251,7 @@ pub fn get_system_audio_recording_permission() -> String {
 pub struct OutputDevicePeak {
     pub id: String,
     pub peak: f64,
+    pub container_id: String,
 }
 
 #[napi(object)]
@@ -1284,7 +1280,7 @@ impl napi::Task for OutputRouteProbeTask {
             Ok(OutputRouteProbe {
                 peaks: speaker::windows::output_device_peaks()
                     .into_iter()
-                    .map(|(id, peak)| OutputDevicePeak { id, peak: peak as f64 })
+                    .map(|(id, peak, container_id)| OutputDevicePeak { id, peak: peak as f64, container_id })
                     .collect(),
                 default_id: speaker::default_output_device_uid(),
                 comms_id: speaker::windows::default_communications_device_uid().unwrap_or_default(),

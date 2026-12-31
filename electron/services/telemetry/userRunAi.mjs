@@ -35,7 +35,7 @@ const USER_RUN = new Set(USER_RUN_AI)
 export const BUILT_IN_AI = Object.freeze([
   // AI: Direct Assist's providers and LLMHelper's names for them (getCurrentProvider, the Background Model
   // families, where 'codex' is the Codex CLI), and the screenshot chain's own rung names for Groq and the CLIs.
-  'natively', 'gemini', 'openai', 'claude', 'groq', 'deepseek', 'openrouter', 'fluxion', 'agentrouter', 'opencode',
+  'natively', 'gemini', 'openai', 'claude', 'groq', 'deepseek', 'openrouter', 'agentrouter', 'opencode',
   'codex-cli', 'codex', 'antigravity', 'groq_scout', 'oauth_model',
   // Speech to text at the vendor's own address (the OpenAI one at an address the user typed is sent as 'custom').
   'deepgram', 'soniox', 'qwen', 'elevenlabs', 'azure', 'ibmwatson', 'google',

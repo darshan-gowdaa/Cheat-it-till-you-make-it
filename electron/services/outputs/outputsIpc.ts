@@ -139,13 +139,7 @@ function db(): any {
 }
 
 function selfIdentity(): { name?: string; email?: string } {
-    try {
-        const { CalendarManager } = require('../CalendarManager');
-        const s = CalendarManager.getInstance().getConnectionStatus();
-        return s?.connected ? { name: s.name, email: s.email } : {};
-    } catch {
-        return {};
-    }
+    return {};
 }
 
 function loadDoc(meetingId: unknown): NotesDocument | null {

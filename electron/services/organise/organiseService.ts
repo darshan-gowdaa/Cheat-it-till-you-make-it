@@ -35,19 +35,9 @@ export function organiseStore(): OrganiseStore | null {
   }
 }
 
-/** The connected calendar account: the user, never listed as someone they met. */
+/** The connected calendar account: removed with Calendar. */
 export function currentUser(): { email?: string; name?: string } | null {
-  try {
-    const { CalendarManager } = require('../CalendarManager');
-    const status = CalendarManager.getInstance().getConnectionStatus();
-    if (!status?.connected) return null;
-    return {
-      ...(typeof status.email === 'string' ? { email: status.email } : {}),
-      ...(typeof status.name === 'string' ? { name: status.name } : {}),
-    };
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 /** Re-read who one saved meeting was with. Returns the person ids. */

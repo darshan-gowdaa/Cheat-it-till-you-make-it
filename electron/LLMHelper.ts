@@ -327,10 +327,10 @@ const CODEX_FAST_MIN_BUDGET_MS = 3000
 // Background Model: resolveFastModelFamily() does not return it, so the picker
 // cannot offer it and callFastModel never sees it.
 type FastModelFamily = 'openai' | 'groq' | 'gemini' | 'deepseek' | 'claude' | 'codex' | 'natively'
-  | 'openrouter' | 'litellm' | 'nvidia_nim' | 'ninerouter' | 'fluxion' | 'agentrouter' | 'opencode'
+  | 'openrouter' | 'litellm' | 'nvidia_nim' | 'ninerouter' | 'agentrouter' | 'opencode'
 // Background Model families on an endpoint the user supplies — the same set
 // activeModelIsUserEndpoint() names for an Active Model.
-const FAST_PICK_USER_ENDPOINT_FAMILIES: ReadonlySet<FastModelFamily> = new Set(['litellm', 'nvidia_nim', 'openrouter', 'fluxion', 'ninerouter', 'agentrouter', 'opencode'])
+const FAST_PICK_USER_ENDPOINT_FAMILIES: ReadonlySet<FastModelFamily> = new Set(['litellm', 'nvidia_nim', 'openrouter', 'ninerouter', 'agentrouter', 'opencode'])
 /** Per-call overrides for streamWithAgentRouter (the fast-model seam's small cap and temperature 0). */
 type AgentRouterCallOptions = { maxTokens?: number; temperature?: number }
 const OPENAI_JUDGE_MODEL = "gpt-5.5"
@@ -420,31 +420,6 @@ const OPENROUTER_ATTRIBUTION_HEADERS = {
   "HTTP-Referer": "",
   "X-OpenRouter-Title": "Cheat it till you make it!",
 }
-// Fluxion AI is an aggregator gateway that speaks BOTH wire protocols, and the
-// one it accepts is fixed by the group the user's key belongs to — a property
-// the key itself does not expose. Hence two base URLs and a user-chosen
-// protocol rather than a single client:
-//   openai    → POST {base}/chat/completions   (Authorization: Bearer)
-//   anthropic → POST {base}/v1/messages        (x-api-key, set by the SDK)
-// The Anthropic base URL deliberately has NO /v1: the Anthropic SDK appends
-// `/v1/messages` itself, exactly as Fluxion's own Claude Code instructions say.
-//
-// CONFORMANCE CHECKED against the published docs 2026-09-19, by capturing what
-// both SDKs actually put on the wire: OpenAI -> POST /v1/chat/completions with
-// `Authorization: Bearer`; Anthropic -> POST /v1/messages with `x-api-key` and
-// `anthropic-version: 2023-06-01` (the exact value the docs' curl example
-// shows). No `/v1/v1` duplication — the mistake the Help Center warns about
-// twice — and neither client sends the other's auth header.
-//
-// The docs ALSO describe a `https://fluxionai.world/vip/v1` base for "all-model"
-// group keys. We deliberately do not implement it: probed 2026-09-19,
-// /vip/v1/responses (the only /vip path the docs actually cite) and
-// /vip/v1/{chat/completions,messages,models} ALL return the site's SPA HTML
-// shell with `text/html`, i.e. they are not API routes at all, while the plain
-// /v1 equivalents return real JSON. Supporting /vip/v1 would have meant
-// implementing a dead route.
-const FLUXION_OPENAI_BASE_URL = "https://fluxionai.world/v1"
-const FLUXION_ANTHROPIC_BASE_URL = "https://fluxionai.world"
 const NVIDIA_NIM_BASE_URL = "https://integrate.api.nvidia.com/v1"
 // Requested ceiling; see createNvidiaNimCompletion for why it is a request and
 // not a guarantee (NVIDIA exposes no per-model output budget to look up).
@@ -836,14 +811,6 @@ export class LLMHelper {
   // + custom baseURL, its own client so credentials/scope/telemetry stay
   // provider-specific.
   private _openrouterClient: OpenAI | null = null
-  // Fluxion speaks both protocols, so it gets one client per protocol and the
-  // user's `fluxionProtocol` setting decides which one a request uses. Exactly
-  // one is ever non-null at a time — see setFluxionConfig.
-  private _fluxionOpenAIClient: OpenAI | null = null
-  private _fluxionAnthropicClient: Anthropic | null = null
-  // AgentRouter also speaks both protocols, but chooses PER MODEL rather than
-  // per key (agentRouterProtocolFor), so both clients exist whenever a key does
-  // — see setAgentRouterApiKey. Both carry the client-identity header.
   private _agentrouterOpenAIClient: OpenAI | null = null
   private _agentrouterAnthropicClient: Anthropic | null = null
   // LiteLLM proxy is OpenAI-compatible (AI gateway fronting 100+ providers).
@@ -908,14 +875,6 @@ export class LLMHelper {
   private set nvidiaNimClient(v: OpenAI | null) { this._nvidiaNimClient = v }
   private get openrouterClient(): OpenAI | null { return this.isProviderDisabled('openrouter') ? null : this._openrouterClient }
   private set openrouterClient(v: OpenAI | null) { this._openrouterClient = v }
-  // These two getters ARE the disabled-provider guard for Fluxion. PROVIDER_LABEL_FAMILY
-  // carries no entry for the gateways (openrouter/litellm/nvidia_nim included), so
-  // assertOutboundScopes' backstop never fires for them — returning null here is
-  // what actually stops a switched-off Fluxion from being called.
-  private get fluxionOpenAIClient(): OpenAI | null { return this.isProviderDisabled('fluxion') ? null : this._fluxionOpenAIClient }
-  private set fluxionOpenAIClient(v: OpenAI | null) { this._fluxionOpenAIClient = v }
-  private get fluxionAnthropicClient(): Anthropic | null { return this.isProviderDisabled('fluxion') ? null : this._fluxionAnthropicClient }
-  private set fluxionAnthropicClient(v: Anthropic | null) { this._fluxionAnthropicClient = v }
   // The disabled-provider guard for AgentRouter, for the reason the Fluxion
   // pair above gives: no gateway has a PROVIDER_LABEL_FAMILY entry, so these
   // getters returning null are what stop a switched-off AgentRouter being called.
@@ -1004,10 +963,6 @@ export class LLMHelper {
   // an LLMHelper never sends a probe by accident.
   private visionProbingEnabled = false
   private visionProbe: VisionProbe | null = null
-  private fluxionApiKey: string | null = null
-  /** Which wire protocol this key's Fluxion group speaks. Default matches the
-   *  GPT/Grok/Gemini/DeepSeek/GLM/Kimi groups; Claude groups need 'anthropic'. */
-  private fluxionProtocol: 'openai' | 'anthropic' = 'openai'
   private agentrouterApiKey: string | null = null
   private litellmApiKey: string | null = null
   private litellmBaseURL: string = "http://localhost:4000/v1"
@@ -1190,7 +1145,7 @@ export class LLMHelper {
       return `curl:${c.id}:${c.curlCommand ? String(c.curlCommand).length : ''}`;
     }
     // Not behind an Ollama pick: currentModelId is then stale (custom / cURL returned above).
-    if (!this.ownEndpointSelected() && (this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId))) {
+    if (!this.ownEndpointSelected() && (this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId))) {
       return `model:${this.currentModelId}`;
     }
     return null;
@@ -2091,54 +2046,6 @@ export class LLMHelper {
   }
 
   /**
-   * Configure Fluxion AI.
-   *
-   * MEASURED on two real keys, and the truth is asymmetric — neither the docs'
-   * version nor the simpler story an earlier revision of this comment told:
-   *
-   *   Claude group (2026-09-18): 200 on BOTH /v1/chat/completions AND
-   *     /v1/messages for the same model. The gateway transcodes; the OpenAI
-   *     chunks it streams back still carry Anthropic `msg_…` ids. The docs claim
-   *     Claude groups answer on /v1/messages only — that is wrong.
-   *   GLM group (2026-09-19): /v1/chat/completions 200, but /v1/messages is a
-   *     hard **403 `{"message":"This group does not allow /v1/messages
-   *     dispatch","type":"permission_error"}`**.
-   *
-   * So the group DOES gate the protocol, just not the way the docs describe:
-   * the Anthropic endpoint is the RESTRICTED one, and /v1/chat/completions is
-   * the universal one. That makes 'openai' the correct default for every group
-   * — it is the only protocol observed to work on all of them — and makes the
-   * 'anthropic' option a narrow escape hatch, not a per-group requirement.
-   * Exactly one client is built, so a request can never go out on the protocol
-   * the user did not choose.
-   *
-   * Test Connection and the catalogue fetch do NOT use either client — they are
-   * raw axios calls against GET /v1/models with a Bearer header, which the
-   * gateway accepts regardless of group (it takes Authorization, x-api-key and
-   * x-goog-api-key on every route). So neither breaks when protocol is
-   * 'anthropic'.
-   */
-  public setFluxionConfig(apiKey: string, protocol: 'openai' | 'anthropic' = 'openai') {
-    const trimmed = (apiKey || '').trim();
-    this.fluxionApiKey = trimmed || null;
-    this.fluxionProtocol = protocol === 'anthropic' ? 'anthropic' : 'openai';
-    this.fluxionOpenAIClient = trimmed && this.fluxionProtocol === 'openai'
-      ? new OpenAI({ apiKey: trimmed, baseURL: FLUXION_OPENAI_BASE_URL })
-      : null;
-    this.fluxionAnthropicClient = trimmed && this.fluxionProtocol === 'anthropic'
-      ? new Anthropic({ apiKey: trimmed, baseURL: FLUXION_ANTHROPIC_BASE_URL })
-      : null;
-    this.textHealth.delete('fluxion');
-    this.visionHealth.delete('fluxion');
-    console.log(`[LLMHelper] Fluxion API Key ${trimmed ? `updated (${this.fluxionProtocol} protocol)` : 'cleared'}.`);
-  }
-
-  /** True when a Fluxion client exists for the selected protocol. */
-  private hasFluxionCredential(): boolean {
-    return !!(this.fluxionOpenAIClient || this.fluxionAnthropicClient);
-  }
-
-  /**
    * Configure AgentRouter. One key, BOTH clients: the protocol is a property of
    * the MODEL here (agentRouterProtocolFor — Claude and DeepSeek on
    * /v1/messages, the rest on /v1/chat/completions), so unlike setFluxionConfig there is no protocol
@@ -2793,7 +2700,7 @@ export class LLMHelper {
   // these named entry points so the surface stays auditable.
 
   public async runVisionRequest(
-    providerId: 'natively' | 'openai' | 'claude' | 'gemini_flash_lite' | 'gemini_flash' | 'gemini_pro' | 'groq_scout' | 'custom' | 'litellm' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'ninerouter' | 'agentrouter' | 'opencode' | 'deepseek' | 'curl' | 'ollama' | 'oauth_model',
+    providerId: 'natively' | 'openai' | 'claude' | 'gemini_flash_lite' | 'gemini_flash' | 'gemini_pro' | 'groq_scout' | 'custom' | 'litellm' | 'nvidia_nim' | 'openrouter' | 'ninerouter' | 'agentrouter' | 'opencode' | 'deepseek' | 'curl' | 'ollama' | 'oauth_model',
     userPrompt: string,
     systemPrompt: string,
     imagePath: string,
@@ -2832,8 +2739,6 @@ export class LLMHelper {
         return this.generateWithNvidiaNim(userPrompt, systemPrompt, [imagePath]);
       case 'openrouter':
         return this.generateWithOpenRouter(userPrompt, systemPrompt, [imagePath]);
-      case 'fluxion':
-        return this.generateWithFluxion(userPrompt, systemPrompt, [imagePath]);
       case 'ninerouter':
         return this.generateWithNinerouter(userPrompt, systemPrompt, [imagePath]);
       case 'agentrouter':
@@ -3045,7 +2950,7 @@ export class LLMHelper {
     // Excluding it here covers the non-streaming cascade, the streaming cascade
     // and the direct-assist chain at once, so none of them depends on branch
     // order staying correct.
-    if (this.isFluxionModel(modelId)) return false;
+    if (this.isRemovedGatewayModel(modelId)) return false;
     // Third gateway, same line of defence, and the one that needs it most
     // literally: 9Router's catalogue IS vendor-namespaced, so
     // `ninerouter/openai/gpt-5` satisfies BOTH the startsWith("gpt-") test
@@ -3071,7 +2976,7 @@ export class LLMHelper {
     // `fluxion/claude-opus-5` is byte-identical to the Anthropic id once the
     // prefix is gone, so the prefix is the ONLY thing separating a Fluxion
     // Claude request from one billed to the user's Anthropic key.
-    if (this.isFluxionModel(modelId)) return false;
+    if (this.isRemovedGatewayModel(modelId)) return false;
     // Same for AgentRouter, which resells claude-opus-5 and claude-opus-4-8.
     if (this.isAgentRouterModel(modelId)) return false;
     // Same for OpenCode, which resells the real Claude ids.
@@ -3183,37 +3088,14 @@ export class LLMHelper {
   private isOpenRouterModel(modelId: string): boolean { return !!modelId && modelId.startsWith('openrouter/'); }
 
   /**
-   * MUST be tested before isClaudeModel/isOpenAiModel/the gemini and deepseek
-   * branches everywhere it is used — and unlike OpenRouter the danger here is
-   * not a look-alike but an EXACT match. Fluxion resells the real vendors, so
-   * its catalogue ids (`claude-opus-5`, `gpt-5.5`, `gemini-3.1-pro`,
-   * `deepseek-v4-flash-0731`) are byte-identical to the ids Natively already
-   * ships as its own defaults. `fluxion/` is the only thing that separates
-   * them; drop it and the request silently succeeds against the WRONG vendor's
-   * key, with a perfectly good answer and nothing in the logs to notice.
-   */
-  private isFluxionModel(modelId: string): boolean { return !!modelId && modelId.startsWith('fluxion/'); }
-
-  /**
-   * `fluxion/claude-opus-5` → `claude-opus-5`. Strips exactly ONE segment,
-   * which for Fluxion is both the wire id AND the capability id — its ids are
-   * bare, so there is no vendor segment underneath. This is why
-   * stripProviderRoutingPrefix() can be used on a Fluxion id but NOT on an
-   * OpenRouter one (which needs two segments gone for capabilities and one for
-   * the wire). Deliberately does not use a regex replace on the whole string:
-   * only the leading prefix may be removed.
-   */
-  private fluxionWireModel(modelId: string): string {
-    return this.isFluxionModel(modelId) ? modelId.slice('fluxion/'.length) : modelId;
-  }
-
-  /**
    * MUST be tested before every vendor predicate, for Fluxion's reason: an
    * AgentRouter id is the vendor's own (`agentrouter/claude-opus-5`,
    * `agentrouter/deepseek-v4-flash`), so dropping the prefix bills the user's
    * real Anthropic/OpenAI/DeepSeek key and answers perfectly. The wire strip is
    * agentRouterWireModel() — one segment, like Fluxion.
    */
+  private isRemovedGatewayModel(modelId: string): boolean { return !!modelId && modelId.startsWith('fluxion/'); }
+
   private isAgentRouterModel(modelId: string): boolean { return isAgentRouterModelId(modelId); }
 
   /**
@@ -3547,6 +3429,7 @@ export class LLMHelper {
   private _groqLocalDisabled: boolean = false;
 
   public setModel(modelId: string, customProviders: (CustomProvider | CurlProvider)[] = []) {
+    if (this.isRemovedGatewayModel(modelId)) throw new Error('This AI provider has been removed. Choose another model.');
     // Map UI short codes to internal Model IDs
     let targetModelId = modelId;
     if (modelId === 'gemini') targetModelId = GEMINI_FLASH_MODEL;
@@ -6217,12 +6100,6 @@ let isMultimodal = !!(imagePaths?.length);
         if (this.isOpenRouterModel(this.currentModelId) && this.openrouterClient) {
           return await this.generateWithOpenRouter(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined);
         }
-        // Before the Groq/OpenAI branches below, and before the Claude branch
-        // above reachable through isClaudeModel — see isFluxionModel.
-        if (this.isFluxionModel(this.currentModelId) && this.hasFluxionCredential()) {
-          const answered = await unlessClaudeStopped(() => this.generateWithFluxion(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined));
-          if (answered !== undefined) return answered;
-        }
         // Same position and reason as Fluxion: above the Groq branch and every
         // vendor branch that could otherwise see the bare id. Images only to a
         // model that reads them — DeepSeek and gpt-6-astra answer as text.
@@ -6458,7 +6335,7 @@ let isMultimodal = !!(imagePaths?.length);
     if (this.isLiteLLMModel(modelId)) return 'litellm';
     if (this.isNvidiaNimModel(modelId)) return 'nvidia_nim';
     if (this.isNinerouterModel(modelId)) return 'ninerouter';
-    if (this.isFluxionModel(modelId)) return 'fluxion';
+    if (this.isRemovedGatewayModel(modelId)) return null;
     if (this.isAgentRouterModel(modelId)) return 'agentrouter';
     // OpenCode must be resolved before isOpenAiModel/isGeminiModel/isClaudeModel:
     // its ids are the vendors' own, so every one of those predicates would claim
@@ -6535,7 +6412,6 @@ let isMultimodal = !!(imagePaths?.length);
       case 'litellm': stream = this.streamWithLiteLLM(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'nvidia_nim': stream = this.streamWithNvidiaNim(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'ninerouter': stream = this.streamWithNinerouter(userContent, openaiShaped, undefined, abortSignal, modelId); break;
-      case 'fluxion': stream = this.streamWithFluxion(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'agentrouter': stream = this.streamWithAgentRouter(userContent, system(this.agentRouterDefaultSystemPrompt(modelId)), undefined, abortSignal, modelId); break;
       // Per protocol, like AgentRouter: a Messages or Gemini model gets the
       // prompt written for its family, not the OpenAI one.
@@ -6560,7 +6436,6 @@ let isMultimodal = !!(imagePaths?.length);
       case 'litellm': return !!this.litellmClient;
       case 'nvidia_nim': return !!this.nvidiaNimClient;
       case 'ninerouter': return !!this.ninerouterClient;
-      case 'fluxion': return this.hasFluxionCredential();
       case 'agentrouter': return this.hasAgentRouterCredential();
       case 'opencode': return this.hasOpencodeCredential();
     }
@@ -6743,7 +6618,6 @@ let isMultimodal = !!(imagePaths?.length);
         case 'claude': return !!this.claudeClient;
         case 'deepseek': return !!this.deepseekClient;
         case 'openrouter': return !!this.openrouterClient;
-        case 'fluxion': return this.hasFluxionCredential();
         case 'agentrouter': return this.hasAgentRouterCredential();
         case 'nvidia_nim': return !!this.nvidiaNimClient;
         case 'litellm': return !!this.litellmClient;
@@ -7097,7 +6971,6 @@ let isMultimodal = !!(imagePaths?.length);
   private judgeGatewayModel(): string | null {
     const family = this.resolveFastModelFamily(this.currentModelId);
     if (family === 'openrouter') return this.openrouterClient ? OPENROUTER_JUDGE_MODEL : null;
-    if (family === 'fluxion') return (this.fluxionOpenAIClient || this.fluxionAnthropicClient) ? this.currentModelId : null;
     // NOT the selected model: see AGENTROUTER_JUDGE_MODEL. The judge runs on
     // every candidate utterance, so it stays on the fastest model rather than
     // whatever slower one the user picked.
@@ -7194,26 +7067,9 @@ let isMultimodal = !!(imagePaths?.length);
         litellm:    { client: this.litellmClient,    wire: modelId.replace(/^litellm\//, '') },
         nvidia_nim: { client: this.nvidiaNimClient,  wire: modelId.replace(/^nvidia_nim\//, '') },
         ninerouter: { client: this.ninerouterClient, wire: this.ninerouterWireModel(modelId) },
-        fluxion:    { client: this.fluxionOpenAIClient, wire: this.fluxionWireModel(modelId) },
       };
       const gw = gateways[family];
       if (gw) {
-        // Fluxion speaks either protocol and exactly one client is ever non-null;
-        // when the user's group is Anthropic the OpenAI client is null, so take
-        // the Anthropic path rather than falling through to a wrong provider.
-        if (family === 'fluxion' && !gw.client && this.fluxionAnthropicClient) {
-          this.assertOutboundScopes('fluxion', message);
-          await this.rateLimiters.fluxion?.acquire();
-          const wire = this.fluxionWireModel(modelId);
-          const res: any = await this.fluxionAnthropicClient.messages.create({
-            model: wire, max_tokens: 256,
-            // Opus 4.7+ and the Claude 5 families 400 on any temperature
-            // (claudeAcceptsSamplingParams); other models on this group keep 0.
-            ...(/^claude-/i.test(wire) && !claudeAcceptsSamplingParams(wire) ? {} : { temperature: 0 }),
-            messages: [{ role: 'user', content: message }],
-          }, { signal: timer, maxRetries: 0 });
-          return finish((res?.content ?? []).map((c: any) => (c?.type === 'text' ? c.text : '')).join(''));
-        }
         if (!gw.client) return notDispatchable();
         this.assertOutboundScopes(family, message);
         await this.rateLimiters[family]?.acquire();
@@ -8623,67 +8479,8 @@ let isMultimodal = !!(imagePaths?.length);
    * the user as "ask that once more" while the fallback chain never engages,
    * because nothing threw.
    */
-  /**
-   * A protocol/group mismatch is the one Fluxion failure a user can actually fix
-   * from Settings, so it gets named. Measured shape (GLM-group key on
-   * /v1/messages): HTTP 403 `{"message":"This group does not allow /v1/messages
-   * dispatch","type":"permission_error"}`. Without this it surfaces as a bare
-   * 403, which reads like a dead key rather than one wrong toggle.
-   */
-  private explainFluxionProtocolMismatch(err: any): string | null {
-    const status = err?.status ?? err?.response?.status;
-    const body = err?.error?.message ?? err?.response?.data?.message ?? err?.message ?? '';
-    if (status === 403 && /does not allow \/v1\/messages dispatch/i.test(String(body))) {
-      return 'Sidrune rejected the Anthropic API format for this key\'s group. '
-        + 'Open Settings > AI Providers > Sidrune AI and switch API format to OpenAI.';
-    }
-    return null;
-  }
-
-  private assertNoFluxionStreamError(chunk: any, model: string): void {
-    const err = chunk?.error;
-    if (err) {
-      const code = err.code ?? err.type ?? 'error';
-      throw new Error(`Sidrune (${model}) stream error [${code}]: ${err.message || 'gateway failed mid-stream'}`);
-    }
-    if (chunk?.choices?.[0]?.finish_reason === 'error') {
-      throw new Error(`Sidrune (${model}) ended the stream with finish_reason=error`);
-    }
-  }
-
-  /**
-   * Anthropic-protocol request body for a Fluxion Claude-group key.
-   *
-   * Deliberately plainer than the native Claude path: the system prompt goes as
-   * a STRING, not as buildClaudeSystemBlocks' cache_control blocks. Prompt
-   * caching is an upstream-account feature and a relay may be pooling accounts
-   * per request, so cache blocks would at best not engage and at worst be
-   * rejected by a strict gateway. getClaudeMaxOutput IS reused — it is keyed on
-   * the bare model name, which is exactly what a Fluxion wire id is, and it
-   * falls back to 8192 for the non-Claude models an all-model group may serve.
-   *
-   * NO THINKING / EFFORT PARAMETERS, and that is not an omission. Measured
-   * 2026-09-19 against the live gateway on claude-sonnet-5: `thinking:{type:
-   * "adaptive"}`, `thinking:{type:"enabled",budget_tokens:N}`,
-   * `output_config:{effort:"high"}` and `reasoning_effort` on the OpenAI path
-   * ALL returned HTTP 200 with zero thinking blocks and unchanged output. The
-   * giveaway is that `budget_tokens` is a hard 400 on Sonnet 5 at the real
-   * Anthropic API, and so is `thinking:{type:"totally-invalid"}` — both came
-   * back 200 here, as did an invented top-level field. The gateway strips what
-   * it does not recognise, so sending these would cost bytes and buy nothing,
-   * and exposing a thinking control in the UI would be a dead switch.
-   */
-  private buildFluxionAnthropicRequest(model: string, userMessage: string, systemPrompt?: string, content?: any[]): any {
-    return {
-      model,
-      max_tokens: this.getClaudeMaxOutput(model),
-      ...(systemPrompt ? { system: systemPrompt } : {}),
-      messages: [{ role: 'user' as const, content: content ?? userMessage }],
-    };
-  }
-
   /** Base64 `image` blocks for the Anthropic protocol, mirroring generateWithClaude. */
-  private async buildFluxionAnthropicContent(userMessage: string, imagePaths?: string[]): Promise<any[]> {
+  private async buildRelayAnthropicContent(userMessage: string, imagePaths?: string[]): Promise<any[]> {
     const content: any[] = [];
     if (imagePaths?.length) {
       for (const p of imagePaths) {
@@ -8698,122 +8495,6 @@ let isMultimodal = !!(imagePaths?.length);
     }
     content.push({ type: 'text', text: userMessage });
     return content;
-  }
-
-  private async generateWithFluxion(userMessage: string, systemPrompt?: string, imagePaths?: string[], modelId?: string): Promise<string> {
-    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
-    this.assertOutboundScopes('fluxion', userMessage, imagePaths);
-    await this.rateLimiters.fluxion.acquire();
-    const model = this.fluxionWireModel(modelId || this.currentModelId);
-
-    if (this.fluxionProtocol === 'anthropic') {
-      const client = this.fluxionAnthropicClient;
-      if (!client) throw new Error('Sidrune client not initialized');
-      const content = await this.buildFluxionAnthropicContent(userMessage, imagePaths);
-      const request = this.buildFluxionAnthropicRequest(model, userMessage, systemPrompt, content);
-      let response;
-      try {
-        response = await this.withTimeout(
-          this.withRetry(async () => await client.messages.stream(request).finalMessage()),
-          120000,
-          `Sidrune (${model})`
-        );
-      } catch (e: any) {
-        const hint = this.explainFluxionProtocolMismatch(e);
-        throw hint ? new Error(hint) : e;
-      }
-      const textBlock = (response as any).content?.find((b: any) => b.type === 'text');
-      const stopped = claudeStopReasonError('Sidrune', model, (response as any).stop_reason, Boolean(textBlock?.text));
-      if (stopped) throw stopped;
-      return textBlock?.text || '';
-    }
-
-    const client = this.fluxionOpenAIClient;
-    if (!client) throw new Error('Sidrune client not initialized');
-    const messages = await this.buildOpenRouterMessages(userMessage, systemPrompt, imagePaths);
-    // STREAMS AND ACCUMULATES rather than calling the non-streaming endpoint —
-    // the same trick generateWithClaude uses, for a different reason. Measured
-    // 2026-09-19: Fluxion's NON-streaming /v1/chat/completions hangs on the GLM
-    // group, 1/5 requests completing and the other four still open at 45s, while
-    // the streaming endpoint answered 5/5 in ~4s on the identical key and model.
-    // The Claude group was 5/5 on both. So this path is the one that decides
-    // whether a screenshot turn works at all for a GLM-group user:
-    // runVisionRequest('fluxion') and the non-streaming cloud cascade both land
-    // here, and a hang there is a 60s stall followed by a failure.
-    //
-    // Callers see no difference — the accumulated string is what they already
-    // expected — and the per-chunk error check is strictly better than the
-    // single-response one it replaces.
-    const text = await this.withTimeout(
-      this.withRetry(async () => {
-        const stream = await client.chat.completions.create({ model, messages, stream: true }) as any;
-        let acc = '';
-        for await (const chunk of stream) {
-          this.assertNoFluxionStreamError(chunk, model);
-          const piece = chunk.choices?.[0]?.delta?.content;
-          if (piece) acc += piece;
-        }
-        return acc;
-      }),
-      60000,
-      `Sidrune (${model})`
-    );
-    return stripLeadingReasoningBlock(text || '');
-  }
-
-  private async * streamWithFluxion(userMessage: string, systemPrompt?: string, imagePaths?: string[], abortSignal?: AbortSignal, modelId?: string): AsyncGenerator<string, void, unknown> {
-    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
-    this.assertOutboundScopes('fluxion', userMessage, imagePaths);
-    await this.rateLimiters.fluxion.acquire();
-    const model = this.fluxionWireModel(modelId || this.currentModelId);
-    if (abortSignal?.aborted) return;
-
-    if (this.fluxionProtocol === 'anthropic') {
-      const client = this.fluxionAnthropicClient;
-      if (!client) throw new Error('Sidrune client not initialized');
-      const content = await this.buildFluxionAnthropicContent(userMessage, imagePaths);
-      const request = this.buildFluxionAnthropicRequest(model, userMessage, systemPrompt, content);
-      const stream = client.messages.stream(request);
-      const onAbort = () => { try { stream.abort(); } catch {} };
-      abortSignal?.addEventListener('abort', onAbort, { once: true });
-      let stopReason: unknown;
-      let sawText = false;
-      try {
-        for await (const event of stream) {
-          if (abortSignal?.aborted) return;
-          if (event.type === 'content_block_delta' && (event as any).delta?.type === 'text_delta') {
-            if ((event as any).delta.text) sawText = true;
-            yield (event as any).delta.text;
-          } else if (event.type === 'message_delta') {
-            stopReason = (event as any).delta?.stop_reason;
-          }
-        }
-      } catch (e: any) {
-        const hint = this.explainFluxionProtocolMismatch(e);
-        throw hint ? new Error(hint) : e;
-      } finally {
-        abortSignal?.removeEventListener('abort', onAbort);
-      }
-      const stopped = claudeStopReasonError('Sidrune', model, stopReason, sawText);
-      if (stopped) throw stopped;
-      return;
-    }
-
-    const client = this.fluxionOpenAIClient;
-    if (!client) throw new Error('Sidrune client not initialized');
-    const messages = await this.buildOpenRouterMessages(userMessage, systemPrompt, imagePaths);
-    const stream = await client.chat.completions.create({ model, messages, stream: true }, { signal: abortSignal, ...sdkRetryOptions(abortSignal) }) as any;
-    try {
-      for await (const chunk of stream) {
-        if (abortSignal?.aborted) return;
-        // BEFORE reading the delta: a chunk can carry an error and an empty
-        // delta at once, and yielding "" first would hide it.
-        this.assertNoFluxionStreamError(chunk, model);
-        const content = chunk.choices?.[0]?.delta?.content;
-        if (content) yield content;
-      }
-    }
-    finally { if (abortSignal?.aborted && typeof (stream as any).abort === 'function') (stream as any).abort(); }
   }
 
   /**
@@ -8875,8 +8556,8 @@ let isMultimodal = !!(imagePaths?.length);
    * streamWithClaude sends: getClaudeMaxOutput, temperature 0.2 where the model
    * accepts one (claudeAcceptsSamplingParams), thinking off in the form the
    * model accepts (claudeThinkingParam), for first-token time.
-   * The system prompt stays a plain string, not cache blocks — see
-   * buildFluxionAnthropicRequest for why a relay cannot use them.
+   * The system prompt stays a plain string because caching cannot be assumed
+   * for relays pooling different upstream accounts.
    */
   private agentRouterAnthropicParams(model: string, opts?: AgentRouterCallOptions): Record<string, unknown> {
     // DeepSeek rides this route too (see agentRouterProtocolFor), and takes
@@ -8967,10 +8648,9 @@ let isMultimodal = !!(imagePaths?.length);
     if (agentRouterProtocolFor(model) === 'anthropic') {
       const client = this.agentrouterAnthropicClient;
       if (!client) throw new Error('AgentRouter client not initialized');
-      const content = await this.buildFluxionAnthropicContent(userMessage, imagePaths);
-      // System as a plain STRING, no cache_control blocks — the reason
-      // buildFluxionAnthropicRequest gives: a relay pools upstream accounts per
-      // request, so prompt caching cannot be relied on to engage.
+      const content = await this.buildRelayAnthropicContent(userMessage, imagePaths);
+      // A relay pools upstream accounts per request, so prompt caching
+      // cannot be relied on to engage.
       const request: any = {
         model,
         ...this.agentRouterAnthropicParams(model, opts),
@@ -11304,11 +10984,6 @@ let isMultimodal = !!(imagePaths?.length);
       // picked. It matters more here than for the others — Fluxion's ids are the
       // real vendors' own, so a Fluxion rung seated for someone else's turn would
       // look entirely plausible in the logs while billing the wrong account.
-      if (gatewayIdIsSelection && this.isFluxionModel(this.currentModelId) && this.hasFluxionCredential()
-        && gatewaySeatReadsImages('fluxion', this.currentModelId, this.visionFacts({ provider: 'fluxion', model: this.currentModelId }))) {
-        cloud.push({ id: 'fluxion', name: `Sidrune (${this.fluxionWireModel(this.currentModelId)})`, isLocal: false, priority: prio++, ttftTimeoutMs: PRO_TTFT_MS,
-          open: (sig) => this.streamWithFluxion(userContent, systemPrompt, imagePaths, sig) });
-      }
       // Fluxion's rule — only the model the user picked — plus 9Router's
       // per-model gate (agentRouterModelSupportsVision): a model that cannot
       // read images is not seated, so a screenshot turn goes to a provider that
@@ -11385,7 +11060,7 @@ let isMultimodal = !!(imagePaths?.length);
     // every one of those seats ("only when it is the model the user picked").
     const localSelection = this.useOllama || !!this.customProvider || !!this.activeCurlProvider;
     if (localSelection) {
-      const SELECTED_ONLY = new Set(['litellm', 'nvidia_nim', 'ninerouter', 'openrouter', 'fluxion', 'agentrouter']);
+      const SELECTED_ONLY = new Set(['litellm', 'nvidia_nim', 'ninerouter', 'openrouter', 'agentrouter']);
       for (let i = cloud.length - 1; i >= 0; i--) if (SELECTED_ONLY.has(cloud[i].id)) cloud.splice(i, 1);
     }
 
@@ -11455,7 +11130,6 @@ let isMultimodal = !!(imagePaths?.length);
       // wrong-vendor billing this whole integration is built to prevent, just
       // inverted: the other vendor silently wins the turn the user assigned to
       // the gateway.
-      if (this.isFluxionModel(this.currentModelId)) { const f = cloud.find(p => p.id === 'fluxion'); if (f) front.push(f); }
       // Same inversion, same fix: without this a SELECTED AgentRouter Claude
       // model lost its own screenshot turn to whichever vendor key sorted first.
       if (this.isAgentRouterModel(this.currentModelId)) { const ar = cloud.find(p => p.id === 'agentrouter'); if (ar) front.push(ar); }
@@ -11556,7 +11230,6 @@ let isMultimodal = !!(imagePaths?.length);
       const gateway = this.isLiteLLMModel(this.currentModelId) ? 'LiteLLM proxy'
         : this.isNvidiaNimModel(this.currentModelId) ? 'NVIDIA NIM endpoint'
         : this.isOpenRouterModel(this.currentModelId) ? 'OpenRouter gateway'
-        : this.isFluxionModel(this.currentModelId) ? 'Sidrune AI gateway'
         : this.isAgentRouterModel(this.currentModelId) ? 'AgentRouter gateway'
         : null;
       // …unless that id is left over from before a local selection (see
@@ -13674,33 +13347,6 @@ let isMultimodal = !!(imagePaths?.length);
         name: `OpenRouter (${this.openrouterWireModel(this.currentModelId)})`,
         open: (sig) => this.streamWithOpenRouter(userContent, orSystem, (isMultimodal && imagePaths) ? imagePaths : undefined, sig),
         userContent, finalSystemPrompt: orSystem, thinkingBudget, abortSignal,
-        hasImages: Boolean(isMultimodal && imagePaths?.length),
-      });
-      return;
-    }
-
-    // THE PRIMARY ANSWER PATH. Its absence here was the worst defect in the
-    // whole Fluxion integration and the hardest to see: every vendor predicate
-    // correctly returns false for a `fluxion/` id, so the turn fell all the way
-    // through to step 4's Gemini cascade and was answered by Gemini Flash-Lite
-    // on the USER'S OWN GEMINI KEY — the exact silent wrong-vendor billing the
-    // prefix exists to prevent, with a log line naming Gemini and nothing
-    // anywhere saying Fluxion. On a Fluxion-only profile it instead threw
-    // "No AI provider configured" on every typed question.
-    //
-    // Excluding a family from the predicates fixes MISROUTING to a wrong client;
-    // it does nothing about a dispatch branch that was never written. Those are
-    // two different bugs and only one of them is ordering.
-    if (this.isFluxionModel(this.currentModelId) && this.hasFluxionCredential()) {
-      const fxSystem = this.injectLanguageInstruction(systemPromptOverride || OPENAI_SYSTEM_PROMPT);
-      // Failover for the same reason as the gateways above, and a stronger one:
-      // Fluxion picks its upstream AFTER accepting the request, so a cold or
-      // exhausted channel is a normal outcome rather than an exceptional one.
-      yield* this.streamSelectedProviderWithFailover({
-        id: 'fluxion',
-        name: `Sidrune (${this.fluxionWireModel(this.currentModelId)})`,
-        open: (sig) => this.streamWithFluxion(userContent, fxSystem, (isMultimodal && imagePaths) ? imagePaths : undefined, sig),
-        userContent, finalSystemPrompt: fxSystem, thinkingBudget, abortSignal,
         hasImages: Boolean(isMultimodal && imagePaths?.length),
       });
       return;
@@ -16255,7 +15901,7 @@ let isMultimodal = !!(imagePaths?.length);
     // across its four protocols, 2026-11-19), and answerLatencyKey() already
     // measures it as a user endpoint — the two must agree.
     // Not behind an Ollama pick: currentModelId is then stale (custom / cURL returned above).
-    return !this.ownEndpointSelected() && (this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId));
+    return !this.ownEndpointSelected() && (this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId));
   }
 
   /**
@@ -16684,7 +16330,7 @@ let isMultimodal = !!(imagePaths?.length);
     // Fluxion's ids are the real vendors' own, so EVERY predicate below would
     // claim one if the prefix check did not come first — claude-*, gpt-*,
     // gemini-* and deepseek-v* are all live Fluxion catalogue entries.
-    if (this.isFluxionModel(selected)) return { provider: 'fluxion', model: selected };
+    if (this.isRemovedGatewayModel(selected)) return null;
     // Fluxion's rule again: claude-*, gpt-* and deepseek-v* are all live
     // AgentRouter ids, so every vendor predicate below would claim one.
     if (this.isAgentRouterModel(selected)) return { provider: 'agentrouter', model: selected };
@@ -16901,7 +16547,6 @@ let isMultimodal = !!(imagePaths?.length);
       case 'deepseek': return !!this.deepseekClient;
       case 'nvidia_nim': return !!this.nvidiaNimClient;
       case 'openrouter': return !!this.openrouterClient;
-      case 'fluxion': return this.hasFluxionCredential();
       case 'agentrouter': return this.hasAgentRouterCredential();
       case 'litellm': return !!this.litellmClient;
       case 'ninerouter': return !!this.ninerouterClient;
@@ -16930,7 +16575,6 @@ let isMultimodal = !!(imagePaths?.length);
       this.litellmClient ||
       this.ninerouterClient ||
       this.hasOpencodeCredential() ||
-      this.hasFluxionCredential() ||
       this.hasAgentRouterCredential() ||
       this.hasNatively() ||
       this.customProvider ||
@@ -17135,7 +16779,7 @@ let isMultimodal = !!(imagePaths?.length);
 
   /** Providers the one-time test can ask. The rest are decided by their route, their own table, or /api/show. */
   private static readonly VISION_TESTABLE: ReadonlySet<string> = new Set(
-    ['openai', 'claude', 'gemini', 'deepseek', 'nvidia_nim', 'openrouter', 'fluxion', 'agentrouter', 'litellm', 'ninerouter', 'opencode'],
+    ['openai', 'claude', 'gemini', 'deepseek', 'nvidia_nim', 'openrouter', 'agentrouter', 'litellm', 'ninerouter', 'opencode'],
   );
 
   public enableVisionProbing(): void { this.visionProbingEnabled = true; }
@@ -17276,7 +16920,6 @@ let isMultimodal = !!(imagePaths?.length);
       }
       case 'litellm':
       case 'nvidia_nim':
-      case 'fluxion':
       case 'agentrouter':
       // 9Router belongs with them rather than with its own vision seat's
       // per-model gate, and the difference is deliberate. The vision CHAIN
@@ -17593,13 +17236,6 @@ let isMultimodal = !!(imagePaths?.length);
         // `model` is still prefixed; streamWithOpenRouter strips exactly the one
         // `openrouter/` segment to get OpenRouter's own wire id.
         yield* this.streamWithOpenRouter(directUserPrompt, request.systemPrompt, imagePaths, abortSignal, model);
-        return;
-      case 'fluxion':
-        // `model` is still prefixed; streamWithFluxion strips the one `fluxion/`
-        // segment. For Fluxion that single strip yields BOTH the wire id and the
-        // capability id, because its ids are bare — the opposite of OpenRouter,
-        // which needs one strip for the wire and two for capabilities.
-        yield* this.streamWithFluxion(directUserPrompt, request.systemPrompt, imagePaths, abortSignal, model);
         return;
       case 'agentrouter':
         // `model` is still prefixed; streamWithAgentRouter strips the one
@@ -18043,7 +17679,6 @@ let isMultimodal = !!(imagePaths?.length);
     if (this.isNvidiaNimModel(m) && this.nvidiaNimClient) return { name: 'NVIDIA NIM', run: (u, sys) => this.generateWithNvidiaNim(u, sys) };
     if (this.isNinerouterModel(m) && this.ninerouterClient) return { name: '9Router', run: (u, sys) => this.generateWithNinerouter(u, sys) };
     if (this.isOpenRouterModel(m) && this.openrouterClient) return { name: 'OpenRouter', run: (u, sys) => this.generateWithOpenRouter(u, sys) };
-    if (this.isFluxionModel(m) && this.hasFluxionCredential()) return { name: 'Sidrune', run: (u, sys) => this.generateWithFluxion(u, sys) };
     if (this.isAgentRouterModel(m) && this.hasAgentRouterCredential()) return { name: 'AgentRouter', run: (u, sys) => this.generateWithAgentRouter(u, sys) };
     return null;
   }

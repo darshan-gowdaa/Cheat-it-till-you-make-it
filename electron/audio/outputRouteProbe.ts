@@ -34,7 +34,7 @@ export interface AppOutputMeter {
 }
 
 export interface OutputRouteNative {
-    probeOutputRoutes?: () => Promise<{ peaks: { id: string; peak: number }[]; defaultId: string; commsId: string }>;
+    probeOutputRoutes?: () => Promise<{ peaks: { id: string; peak: number; containerId?: string }[]; defaultId: string; commsId: string }>;
     getPlayingApps?: () => Promise<PlayingApp[]>;
     AppOutputMeter?: new (pids: number[], deviceId: string) => AppOutputMeter;
     getDefaultOutputDeviceId?: () => string;
@@ -59,7 +59,7 @@ export interface RouteEvidence {
     capturedId: string;
     defaultId: string;
     commsId: string;
-    peaks: { id: string; peak: number }[];
+    peaks: { id: string; peak: number; containerId?: string }[];
 }
 
 export interface OutputRouteProbe {

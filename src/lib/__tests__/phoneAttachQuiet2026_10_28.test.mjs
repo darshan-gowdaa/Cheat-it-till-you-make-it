@@ -1,8 +1,5 @@
-// Tapping Screenshot (or sending a photo) on the phone popped the overlay up
-// on the desktop: every `screenshot-attached` made the overlay expand, which
-// shows its window. The phone is the screen in use, so its images now arrive
-// `quiet`: they join the tray (which the phone shows) and the overlay stays as
-// it was. A capture taken on the desktop still shows the overlay, as before.
+// Desktop attachments join the tray and reveal the overlay. The attachment
+// helper still accepts quiet events so an existing quiet item remains safe.
 //
 // The decision is executed here; the main → renderer wiring is React state and
 // an AppState method, so it is pinned by its call sites. Platform-agnostic:
@@ -26,7 +23,7 @@ const between = (src, start, end) => {
 };
 
 describe('revealsOverlay', () => {
-  test('a desktop capture shows the overlay; a phone one does not', () => {
+  test('a desktop capture shows the overlay unless marked quiet', () => {
     assert.equal(revealsOverlay({}), true);
     assert.equal(revealsOverlay({ quiet: false }), true);
     assert.equal(revealsOverlay({ quiet: undefined }), true);
@@ -34,30 +31,13 @@ describe('revealsOverlay', () => {
   });
 
   test('a quiet image still joins the tray', () => {
-    const tray = addAttachment([], { path: '/s/phone-1.jpg', preview: '' });
-    assert.deepEqual(tray.map((s) => s.path), ['/s/phone-1.jpg']);
+    const tray = addAttachment([], { path: '/s/image.jpg', preview: '' });
+    assert.deepEqual(tray.map((s) => s.path), ['/s/image.jpg']);
   });
 });
 
 describe('wiring', () => {
   const main = read('electron/main.ts');
-
-  test('the phone path (attachImageToMeeting) sends its images quiet', () => {
-    const body = between(main, 'public async attachImageToMeeting(', '\n  }\n');
-    assert.match(body, /sendAttachedImage\(imagePath, \{ quiet: true \}\)/);
-  });
-
-  test('only the phone uses attachImageToMeeting: its screenshot command and its photos', () => {
-    const ipc = read('electron/ipcHandlers.ts');
-    const phoneShot = between(ipc, "} else if (cmd.type === 'screenshot') {", "} else if (cmd.type === 'detach') {");
-    assert.match(phoneShot, /appState\.attachImageToMeeting\(capturedPath\)/);
-    const photo = between(main, 'public async receivePhoneImage(', '\n  }\n');
-    assert.match(photo, /this\.attachImageToMeeting\(imagePath\)/);
-    const callers = [...ipc.matchAll(/attachImageToMeeting\(/g)].length
-      + [...main.matchAll(/attachImageToMeeting\(/g)].length;
-    // The declaration, receivePhoneImage, and the phone screenshot command.
-    assert.equal(callers, 3);
-  });
 
   test('desktop pastes and drops stay loud', () => {
     for (const fn of ['public async attachClipboardImage(', 'public async attachLocalImageFile(']) {
@@ -66,9 +46,10 @@ describe('wiring', () => {
     }
   });
 
-  test('sendAttachedImage adds quiet to the payload only when asked', () => {
+  test('sendAttachedImage broadcasts desktop attachments with their preview', () => {
     const body = between(main, 'private async sendAttachedImage(', '\n  }\n');
-    assert.match(body, /opts\.quiet \? \{ path: imagePath, preview, quiet: true \} : \{ path: imagePath, preview \}/);
+    assert.match(body, /const payload = \{ path: imagePath, preview \}/);
+    assert.match(body, /this\.sendToWindow\(win, 'screenshot-attached', payload\)/);
   });
 
   test('the overlay expands only when revealsOverlay says so, and keeps quiet out of the tray', () => {

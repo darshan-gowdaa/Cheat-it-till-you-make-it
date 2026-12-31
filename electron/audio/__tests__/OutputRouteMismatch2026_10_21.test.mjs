@@ -10,6 +10,7 @@ import {
   OutputRouteMismatchDetector,
   QUIET_MS,
   QUIET_AFTER_SIGNAL_MS,
+  QUIET_SAME_CONTAINER_MS,
   SWITCH_COOLDOWN_MS,
 } from '../outputRouteMismatch.mjs';
 
@@ -18,13 +19,13 @@ const HEADSET = 'headset';
 const USB_DAC = 'usb-dac';
 
 /** One observation per second, as main.ts polls. */
-function run(detector, seconds, { startMs = 0, quietSinceMs = 1, heardSignal = false, captured = SPEAKERS, explicit = false, playing = {} }) {
+function run(detector, seconds, { startMs = 0, quietSinceMs = 1, heardSignal = false, captured = SPEAKERS, explicit = false, playing = {}, containers = {} }) {
   const decisions = [];
   for (let i = 0; i < seconds; i++) {
     const nowMs = startMs + i * 1000;
-    const peaks = [SPEAKERS, HEADSET, USB_DAC].map((id) => ({ id, peak: playing[id] ?? 0 }));
+    const peaks = [SPEAKERS, HEADSET, USB_DAC].map((id) => ({ id, peak: playing[id] ?? 0, containerId: containers[id] }));
     const d = detector.observe({
-      nowMs, quietSinceMs, heardSignal, capturedId: captured, explicit,
+      nowMs, quietSinceMs, heardSignal, capturedId: captured, capturedContainerId: containers[captured], explicit,
       defaultId: SPEAKERS, commsId: HEADSET, peaks,
     });
     if (d.type !== 'none') decisions.push({ ...d, nowMs });
@@ -121,4 +122,34 @@ test('reset() starts a new meeting clean', () => {
   run(d, 120, { explicit: true, playing: { [HEADSET]: 0.4 } });
   d.reset();
   assert.equal(run(d, 20, { explicit: true, playing: { [HEADSET]: 0.4 } }).length, 1);
+});
+
+const BLUETOOTH = { [SPEAKERS]: 'same-device', [HEADSET]: 'same-device', [USB_DAC]: 'other-device' };
+
+test('A2DP to HFP and back after audio was heard follows the physical headset', () => {
+  const detector = new OutputRouteMismatchDetector();
+  const forward = run(detector, 10, { heardSignal: true, playing: { [HEADSET]: 0.4 }, containers: BLUETOOTH });
+  assert.deepEqual(forward.map(({ type, deviceId }) => [type, deviceId]), [['switch', HEADSET]]);
+  assert.ok(forward[0].nowMs >= QUIET_SAME_CONTAINER_MS && forward[0].nowMs < QUIET_MS);
+  const back = run(detector, 10, { startMs: 15_000, quietSinceMs: 15_000, heardSignal: true, captured: HEADSET, playing: { [SPEAKERS]: 0.4 }, containers: BLUETOOTH });
+  assert.deepEqual(back.map(({ type, deviceId }) => [type, deviceId]), [['switch', SPEAKERS]]);
+});
+
+test('different or empty container IDs keep the long warning-only behavior', () => {
+  for (const containers of [{ [SPEAKERS]: 'one', [HEADSET]: 'two' }, { [SPEAKERS]: '', [HEADSET]: '' }]) {
+    const decisions = run(new OutputRouteMismatchDetector(), 40, { heardSignal: true, playing: { [HEADSET]: 0.4 }, containers });
+    assert.deepEqual(decisions.map(({ type, deviceId }) => [type, deviceId]), [['warn', HEADSET]]);
+    assert.ok(decisions[0].nowMs >= QUIET_AFTER_SIGNAL_MS);
+  }
+});
+
+test('same physical headset respects explicit selection, captured sound, and switch cooldown', () => {
+  const options = { heardSignal: true, playing: { [HEADSET]: 0.4 }, containers: BLUETOOTH };
+  const explicit = run(new OutputRouteMismatchDetector(), 40, { ...options, explicit: true });
+  assert.deepEqual(explicit.map(({ type }) => type), ['warn']);
+  assert.deepEqual(run(new OutputRouteMismatchDetector(), 40, { ...options, playing: { [SPEAKERS]: 0.4, [HEADSET]: 0.4 } }), []);
+  const detector = new OutputRouteMismatchDetector();
+  const switches = run(detector, 80, options);
+  assert.equal(switches.length, 2);
+  assert.ok(switches[1].nowMs - switches[0].nowMs >= SWITCH_COOLDOWN_MS);
 });

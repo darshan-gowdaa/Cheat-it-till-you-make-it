@@ -28,7 +28,7 @@ export interface MeetingRecoveryMeta {
     /** The calendar title, when the session was linked to an event. */
     title?: string;
     calendarEventId?: string;
-    calendarEvent?: import('../calendar/calendarSessionMatch').CalendarEventSnapshot;
+    calendarEvent?: import('./meetingNotesContext').CalendarEventSnapshot;
     callKey?: string;
     source?: 'manual' | 'calendar';
     /** The call's own record of who spoke (callRoster), for names on the lines. */

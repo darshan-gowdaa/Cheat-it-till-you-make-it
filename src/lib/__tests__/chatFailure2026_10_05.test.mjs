@@ -108,7 +108,7 @@ test('an unreachable provider shows only where it was looked for', () => {
 test('a fault inside Natively is not blamed on a provider and names no internals', () => {
   for (const raw of [IPC_NO_HANDLER, "TypeError: Cannot read properties of undefined (reading 'text')", 'Error: x.map is not a function']) {
     assert.deepEqual(chatFailureFromError(raw, { provider: 'Google' }), { code: 'INTERNAL_ERROR' });
-    assert.equal(view(raw, { provider: 'Google' }).headline, 'Natively lost track of this answer. Ask again.');
+    assert.equal(view(raw, { provider: 'Google' }).headline, 'Cheat it till you make it! lost track of this answer. Ask again.');
   }
 });
 
@@ -160,19 +160,19 @@ test("Natively's own plan running out is said as that, with no AI Providers butt
   for (const code of ['quota_exceeded', 'ai_quota_exceeded', 'plan_limit', 'limit_exceeded', 'lifetime_exceeded']) {
     assert.deepEqual(chatFailureFromError(api(code)), { code: 'PLAN_LIMIT' }, code);
     const v = view(api(code));
-    assert.equal(v.headline, "You've reached your Natively plan's limit");
+    assert.equal(v.headline, "You've reached your Cheat it till you make it! plan's limit");
     assert.equal(v.fixable, false, 'AI Providers cannot fix a Natively plan');
     assert.equal(v.detail, undefined);
   }
   for (const code of ['subscription_expired', 'license_expired']) {
-    assert.equal(view(api(code)).headline, 'Your Natively plan has expired');
+    assert.equal(view(api(code)).headline, 'Your Cheat it till you make it! plan has expired');
     assert.equal(view(api(code)).fixable, false);
   }
   // Somebody else's quota is still that provider's credits, with the button.
   const other = view('429 insufficient_quota: You exceeded your current quota', { provider: 'OpenAI' });
   assert.equal(other.headline, 'OpenAI is out of credits');
   assert.equal(other.fixable, true);
-  for (const phrase of ["You've reached your Natively plan's limit", 'Your Natively plan has expired']) {
+  for (const phrase of ["You've reached your Cheat it till you make it! plan's limit", 'Your Cheat it till you make it! plan has expired']) {
     assert.ok(DIRECT_ASSIST_PHRASES.includes(phrase), 'published, so it is translated');
   }
 });
@@ -191,4 +191,24 @@ test("the engine's own failure sentences are recognised, and still match main's 
   for (const text of ['Use a token bucket.', 'The AI provider you pick matters less than the prompt.', '', null, undefined]) {
     assert.equal(isProviderFailureSentence(text), false, String(text));
   }
+});
+
+test('Codex upstream 429 and usage_limit_reached classify as rate limit without leaking status or JSON', () => {
+  const cleanedRaw = 'Codex upstream 429: The usage limit has been reached';
+  const jsonRaw = 'Codex upstream 429 after 3 retries: {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}';
+
+  const cleanedFailure = chatFailureFromError(cleanedRaw, { provider: 'OpenAI Codex' });
+  assert.equal(cleanedFailure.code, 'RATE_LIMITED');
+  assert.equal(cleanedFailure.provider, 'OpenAI Codex');
+  const cleanedView = view(cleanedRaw, { provider: 'OpenAI Codex' });
+  assert.equal(cleanedView.headline, 'OpenAI Codex is rate limiting requests');
+  assert.ok(cleanedView.detail?.includes('The usage limit has been reached'));
+  assert.doesNotMatch(cleanedView.detail ?? '', /429|upstream/i);
+
+  const jsonFailure = chatFailureFromError(jsonRaw, { provider: 'OpenAI Codex' });
+  assert.equal(jsonFailure.code, 'RATE_LIMITED');
+  assert.equal(jsonFailure.provider, 'OpenAI Codex');
+  const jsonView = view(jsonRaw, { provider: 'OpenAI Codex' });
+  assert.equal(jsonView.headline, 'OpenAI Codex is rate limiting requests');
+  assert.doesNotMatch(jsonView.detail ?? '', /[{}]|429|usage_limit_reached/);
 });

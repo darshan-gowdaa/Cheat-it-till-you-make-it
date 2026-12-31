@@ -25,8 +25,8 @@ export interface HelpRowCopy {
 export function getRowCopy(platform: HelpPlatform): HelpRowCopy;
 
 export type HelpClipId =
-  | 'permissions' | 'speech' | 'model' | 'calendar' | 'modes' | 'profile'
-  | 'overlay' | 'buttons' | 'notepad' | 'answer' | 'autoanswer' | 'stealth' | 'phone' | 'sync' | 'verify'
+  | 'permissions' | 'speech' | 'model' | 'modes' | 'profile'
+  | 'overlay' | 'buttons' | 'notepad' | 'answer' | 'autoanswer' | 'stealth' | 'verify'
   | 'notes' | 'followup' | 'share' | 'mcp' | 'search' | 'retrieval';
 
 export declare const HELP_CLIP_IDS: readonly HelpClipId[];
@@ -55,8 +55,6 @@ export interface HelpPlatformFacts {
   meetingDetection: string | null;
   /** Audio › "Use the meeting app's microphone" exists on this platform. */
   followMeetingMic: boolean;
-  /** Calendar offers Apple Calendar. */
-  appleCalendar: boolean;
   /** Reading the call app for names, meeting ID and mute needs Accessibility. */
   callDetailsNeedAccessibility: boolean;
   /** Keys that close the notepad, as its X does. */

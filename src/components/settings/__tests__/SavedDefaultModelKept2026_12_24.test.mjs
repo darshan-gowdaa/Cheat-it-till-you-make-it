@@ -76,7 +76,6 @@ describe('a saved default whose list is not there is kept, and stays in the pick
     ['LiteLLM', 'litellm/openai/gpt-4o', { hasLitellmBaseURL: true, cloudEnabledModels: { litellm: ['litellm/openai/gpt-4o'] } }, 'getAvailableLiteLLMModels', 'gpt-4o (LiteLLM)'],
     ['9Router', 'ninerouter/gemini/gemini-3.6-flash', { hasNinerouterBaseURL: true, cloudEnabledModels: { ninerouter: ['ninerouter/gemini/gemini-3.6-flash'] } }, 'getAvailableNinerouterModels', 'gemini-3.6-flash (9Router)'],
     ['OpenCode', 'opencode/qwen4-coder', { hasOpencodeKey: true }, 'getAvailableOpencodeModels', 'qwen4-coder (OpenCode)'],
-    ['Sidrune', 'fluxion/claude-opus-5-5', { hasFluxionKey: true }, 'getCloudFetchedModels', 'claude-opus-5-5 (Sidrune)'],
   ];
   for (const [name, model, creds, channel, label] of gateways) {
     test(`${name}: its list is empty, fails, or never comes`, async () => {

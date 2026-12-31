@@ -468,7 +468,7 @@ export const FUNNEL_CATALOG = Object.freeze({
   feature_used: {
     feature: [
       'answer', 'follow_up', 'recap', 'suggest_questions', 'clarify', 'brainstorm',
-      'chat', 'search', 'copy_answer', 'pdf_export', 'calendar_connect',
+      'chat', 'search', 'copy_answer', 'pdf_export',
     ],
   },
 

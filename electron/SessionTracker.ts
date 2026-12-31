@@ -186,8 +186,7 @@ export class SessionTracker {
     private currentMeetingMetadata: {
         title?: string;
         calendarEventId?: string;
-        /** Filled in at start by SessionCalendarLinker when the session matches an event. */
-        calendarEvent?: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot;
+        calendarEvent?: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot;
         /** The call it is in (a meeting tab's key), for who spoke when (meetingDetection/callRoster). */
         callKey?: string;
         source?: 'manual' | 'calendar';

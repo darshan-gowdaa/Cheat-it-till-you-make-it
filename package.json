@@ -1,6 +1,6 @@
 {
   "name": "cheat-it-till-you-make-it",
-  "version": "3.3.5",
+  "version": "0.1.0",
   "main": "dist-electron/electron/launch.js",
   "engines": {
     "node": ">=22.13.0"
@@ -369,9 +369,7 @@
         "NSScreenCaptureUsageDescription": "Cheat it till you make it! needs Screen Recording permission to capture system audio for meeting transcription.",
         "NSMicrophoneUsageDescription": "Cheat it till you make it! needs microphone access to transcribe your voice during meetings.",
         "NSAudioCaptureUsageDescription": "Cheat it till you make it! needs system audio access to transcribe meeting audio.",
-        "NSSpeechRecognitionUsageDescription": "Cheat it till you make it! uses Apple Speech to transcribe meeting audio on your device.",
-        "NSCalendarsFullAccessUsageDescription": "Cheat it till you make it! uses your calendar to name your meetings and show who is in them. It never changes your events.",
-        "NSCalendarsUsageDescription": "Cheat it till you make it! uses your calendar to name your meetings and show who is in them. It never changes your events."
+        "NSSpeechRecognitionUsageDescription": "Cheat it till you make it! uses Apple Speech to transcribe meeting audio on your device."
       }
     },
     "dmg": {

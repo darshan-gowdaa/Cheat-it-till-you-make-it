@@ -17,8 +17,44 @@
 
 import { hasOnDeviceScreenText } from '../../context-intelligence/question/on-device-screen';
 import { SHARED_SCREENS_RULES } from './screenShareNotes';
-import type { CalendarEventSnapshot, MatchableAttendee } from '../calendar/calendarSessionMatch';
-import { cleanEventDescription } from '../calendar/calendarSessionMatch';
+export interface MatchableAttendee {
+  email: string;
+  name?: string;
+  response?: string;
+}
+
+export interface CalendarEventSnapshot {
+  id: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  link?: string;
+  attendees: MatchableAttendee[];
+  recurringEventId?: string;
+  organizer?: { email?: string; name?: string; self?: boolean };
+  description?: string;
+  timeZone?: string;
+  linkedBy: 'start' | 'notification' | 'late' | 'link' | 'user';
+}
+
+function cleanEventDescription(raw: unknown, maxChars: number = 600): string {
+  if (typeof raw !== 'string' || !raw) return '';
+  const text = raw
+    .slice(0, 20_000)
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h\d)>/gi, '\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&[a-z#0-9]+;/gi, ' ')
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
+    .replace(/\r\n?/g, '\n');
+  return text.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, maxChars).trim();
+}
 import { decodeNoteEntities, withoutEscapes, withoutUnderline } from '../../../src/lib/notesText.mjs';
 
 /** Personal-mail domains: an address there says nothing about a company. */

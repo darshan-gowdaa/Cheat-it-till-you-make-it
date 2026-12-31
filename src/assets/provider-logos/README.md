@@ -70,24 +70,6 @@ near-black — the same glyph idea with a second letter and no brand colour. The
 favicon is taken because the wash needs a brand hex, and because one character
 reads better than two at the 16px the tile actually renders.
 
-### Sidrune AI (formerly Fluxion AI)
-
-Fluxion AI renamed itself Sidrune AI in October 2026; the provider id, stored
-key and API host stay `fluxion`. `sidrune.svg` is the **logomark** from the
-logo pack Sidrune sent Natively (`Sidrune_logo_black_logomark.svg`): one path,
-its black fill swapped for `currentColor` like the lobehub marks, so it is an
-inlined SVG in `AI_PROVIDER_MARKS` rather than a raster. The brand ships in
-black and white only, so the tile wash is a neutral grey.
-
-**History, kept so the old mistakes are not repeated:** Fluxion never published an icon-sized
-mark. The card first shipped an F monogram cropped from their
-wordmark (`fluxion.png`, now deleted). Their orbital-galaxy brand mark was
-rejected because the tile renders a **16px** glyph and the galaxy was an
-illegible smudge at that size, measured in both themes. And
-`https://fluxionai.world/logo.svg` was an interlocking-S glyph titled
-**"Sub2API"**, artwork predating the Fluxion branding, which shipped here
-briefly by mistake.
-
 ### AgentRouter
 
 Not in any icon set either. `agentrouter.png` is AgentRouter's own site icon,
@@ -250,7 +232,7 @@ Affinity here is the relationship-intelligence CRM (affinity.co), not Serif's
 Affinity design apps. The icon sets carry only Serif's mark, so the CRM's own
 site icon is used, the knot on its purple tile, as it publishes it. Clearbit
 publishes only a raster icon too. Neither comes with a licence statement, so
-both are used nominatively, like AgentRouter and Sidrune above.
+both are used nominatively, like AgentRouter above.
 
 `ConnectorMarkCoverage.test.mjs` fails if a connector row has no mark.
 

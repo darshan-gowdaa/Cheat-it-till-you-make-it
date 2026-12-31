@@ -12,7 +12,6 @@ export type AnalyticsEventName =
     | 'assistant_stopped'
     | 'mode_selected'
     | 'copy_answer_clicked'
-    | 'calendar_connected'
     | 'pdf_exported'
     | 'meeting_started'
     | 'meeting_ended'
@@ -67,7 +66,6 @@ class NoopAnalyticsService {
     public trackAssistantStopped = noop;
     public trackModeSelected = noop;
     public trackCopyAnswer = noop;
-    public trackCalendarConnected = noop;
     public trackPdfExported = noop;
     public trackMeetingStarted = noop;
     public trackMeetingEnded = noop;

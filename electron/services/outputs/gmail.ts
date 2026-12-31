@@ -12,8 +12,8 @@
 // No platform branches: the only OS-shaped parts (the browser, the encrypted
 // file, the callback page's close keys) come in through GmailDeps.
 
-import { runLoopbackAuth } from '../calendar/providers/loopbackOAuth';
-import { loadSecretJson, removeSecretFile, saveSecretJson } from '../calendar/providers/secureFile';
+import { runLoopbackAuth } from '../oauth/loopbackOAuth';
+import { loadSecretJson, removeSecretFile, saveSecretJson } from './secureFile';
 import type { ConnectionErrorKind } from '../../../src/types/meetingOutputs';
 import type { GmailStatus } from '../../../src/types/connectors';
 import type { FetchLike } from './httpRequest';

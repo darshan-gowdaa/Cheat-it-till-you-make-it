@@ -27,7 +27,6 @@ import { OWN_KEY_REFUSED_RU, OWN_KEY_REFUSED_ZH, OWN_KEY_REFUSED_JA, OWN_KEY_REF
 import { ACCOUNT_LOGIN_RISK_RU, ACCOUNT_LOGIN_RISK_ZH, ACCOUNT_LOGIN_RISK_JA, ACCOUNT_LOGIN_RISK_ES, ACCOUNT_LOGIN_RISK_PT } from './i18n.accountLoginRisk';
 import { PURCHASE_REASON_RU, PURCHASE_REASON_ZH, PURCHASE_REASON_JA, PURCHASE_REASON_ES, PURCHASE_REASON_PT } from './i18n.purchaseReason';
 import { FOUND_US_RU, FOUND_US_ZH, FOUND_US_JA, FOUND_US_ES, FOUND_US_PT } from './i18n.foundUs';
-import { XMAS_THEME_RU, XMAS_THEME_ZH, XMAS_THEME_JA, XMAS_THEME_ES, XMAS_THEME_PT } from './i18n.xmasTheme';
 
 // English source string → translation. Each dictionary is a record keyed by the
 // English source. The per-language GENERATED file (parallel-agent output) is
@@ -57,7 +56,6 @@ const RU: Record<string, string> = {
     ...ACCOUNT_LOGIN_RISK_RU,
     ...PURCHASE_REASON_RU,
     ...FOUND_US_RU,
-    ...XMAS_THEME_RU,
     // ── Settings sidebar / navigation ──
     'General': 'Основные',
     'AI Providers': 'AI-провайдеры',
@@ -85,9 +83,6 @@ const RU: Record<string, string> = {
     'Today': 'Сегодня',
     'Search or ask anything...': 'Найти или спросить что угодно...',
     'Upcoming features': 'Скоро в приложении',
-    'Link your calendar to': 'Подключите календарь, чтобы',
-    'see upcoming events': 'видеть предстоящие события',
-    'Connect calendar': 'Подключить календарь',
 
     // ── AI Providers ──
     'Pick a default model and connect the cloud, local, or custom providers you want available.':
@@ -319,7 +314,6 @@ const ZH: Record<string, string> = {
     ...ACCOUNT_LOGIN_RISK_ZH,
     ...PURCHASE_REASON_ZH,
     ...FOUND_US_ZH,
-    ...XMAS_THEME_ZH,
     'Language': '语言',
     'English': '英语',
     'Russian': '俄语',
@@ -356,7 +350,6 @@ const JA: Record<string, string> = {
     ...ACCOUNT_LOGIN_RISK_JA,
     ...PURCHASE_REASON_JA,
     ...FOUND_US_JA,
-    ...XMAS_THEME_JA,
     'Language': '言語',
     'English': '英語',
     'Russian': 'ロシア語',
@@ -392,7 +385,6 @@ const ES: Record<string, string> = {
     ...ACCOUNT_LOGIN_RISK_ES,
     ...PURCHASE_REASON_ES,
     ...FOUND_US_ES,
-    ...XMAS_THEME_ES,
     'Language': 'Idioma',
     'English': 'Inglés',
     'Russian': 'Ruso',
@@ -428,7 +420,6 @@ const PT: Record<string, string> = {
     ...ACCOUNT_LOGIN_RISK_PT,
     ...PURCHASE_REASON_PT,
     ...FOUND_US_PT,
-    ...XMAS_THEME_PT,
     'Language': 'Idioma',
     'English': 'Inglês',
     'Russian': 'Russo',

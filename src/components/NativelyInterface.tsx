@@ -1683,25 +1683,12 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
   const [tabPickerLoading, setTabPickerLoading] = useState(false);
 
   const openTabPicker = useCallback(async () => {
-    setTabPickerLoading(true);
+    setTabPickerLoading(false);
     setTabPicker([]);
-    try {
-      const res = await window.electronAPI?.phoneMirrorListTabs?.();
-      setTabPicker(res?.tabs ?? []);
-    } catch {
-      setTabPicker([]);
-    } finally {
-      setTabPickerLoading(false);
-    }
   }, []);
 
-  const pickTab = useCallback(async (tabId: number) => {
+  const pickTab = useCallback(async (_tabId: number) => {
     setTabPicker(null);
-    try {
-      await window.electronAPI?.phoneMirrorCaptureTab?.(tabId);
-    } catch (_) {
-      /* the desktop logs the reason; the chip will appear on success */
-    }
   }, []);
 
   /**
@@ -9259,50 +9246,7 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
   // including the empty one on mount, which clears a tray left by a reload.
   useEffect(() => {
     attachedContextRef.current = attachedContext;
-    const known = phoneShotPathsRef.current;
-    for (const shot of attachedContext) {
-      known.delete(shot.preview);
-      known.set(shot.preview, shot.path);
-    }
-    while (known.size > 20) known.delete(known.keys().next().value as string);
-    window.electronAPI?.phoneMirrorSetAttachments?.(
-      attachedContext.map(({ path, preview }) => ({ path, preview })),
-    );
   }, [attachedContext]);
-
-  // Phone Mirror's Speak chip toggles this recording, so the phone shows it
-  // too: Stop while recording, Speak again once it ends. Reported on every
-  // change, including the false on mount, which clears one left by a reload.
-  useEffect(() => {
-    window.electronAPI?.phoneMirrorSetRecording?.(isManualRecording);
-  }, [isManualRecording]);
-
-  // The phone took one off its tray (it shows this tray), so it leaves here.
-  useEffect(() => {
-    return window.electronAPI?.onPhoneMirrorDetach?.(({ path }) => {
-      setAttachedContext((prev) => prev.filter((shot) => shot.path !== path));
-    });
-  }, []);
-
-  // ...and, like the question card here, the screenshots a question was sent
-  // with. Only the newest cards can be new; main ignores screenshots the tray
-  // never held (a card restored after a reload, say).
-  useEffect(() => {
-    const reported = phoneSentShotCardsRef.current;
-    for (const msg of messages.slice(-8)) {
-      if (msg.role !== 'user' || !msg.hasScreenshot || reported.has(msg.id)) continue;
-      reported.add(msg.id);
-      const previews = msg.screenshotPreviews?.length
-        ? msg.screenshotPreviews
-        : msg.screenshotPreview
-          ? [msg.screenshotPreview]
-          : [];
-      const paths = previews
-        .map((preview) => phoneShotPathsRef.current.get(preview))
-        .filter((path): path is string => !!path);
-      if (paths.length) window.electronAPI?.phoneMirrorImagesSent?.(msg.id, paths);
-    }
-  }, [messages]);
 
   // Quick Actions - Updated to use new Intelligence APIs
 
@@ -9505,13 +9449,7 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
       // so with screenshots attached, skip the auto request entirely. Manual
       // ⌘/Ctrl+Shift+Y captures are just as deliberate as a screenshot and
       // still attach alongside (hasManualContext path unchanged).
-      if (!hasManualContext && currentAttachments.length === 0) {
-        try {
-          await window.electronAPI.phoneMirrorRequestAutoContext?.();
-        } catch {
-          /* auto-context is best-effort — never block the answer */
-        }
-      }
+      // Companion extension removed: no auto browser-tab pull.
       // Stopped while the page was awaited: nothing is asked (Stop closed the
       // row), and a page that came stays attached for the next question.
       if (mutedPressesRef.current.has('what_to_say')) return;
@@ -10274,27 +10212,9 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
         // originating streamId — drop it unless it matches the adopted stream.
         // Untagged errors keep the legacy behavior exactly.
         if (meta?.source === 'phone-mirror') {
-          // R-02: this branch deliberately keeps a phone failure out of the
-          // desktop UI, but it must still RELEASE the stream guard. Phone
-          // tokens are tagged source:'phone' (ipcHandlers.ts:12814) while this
-          // error is tagged 'phone-mirror' (:12851), and a provider that throws
-          // AFTER committing tokens never sends a `done` — so a phone turn that
-          // failed mid-answer left the guard pinned to the phone surface
-          // forever. Every later DESKTOP stream was then rejected as a
-          // cross-surface supersession (accept:false / honor:false): no text at
-          // all and a spinner that never stopped, until the user hit Escape.
-          // Releasing is safe here because this phone stream is definitively over.
           if (resolveChatStreamSurfaceError(chatStreamSourceRef.current, meta.source).release) {
             chatStreamIdRef.current = null;
             chatStreamSourceRef.current = null;
-          }
-          // Its own card says so: it stayed on "Thinking" (2026-12-25). Main
-          // reports the newest phone question's failure only.
-          const phone = phoneChatRef.current;
-          if (phone && chatRowByStreamRef.current.get(phone.streamId) === phone.msgId) {
-            endBoundChatRow(phone.msgId);
-            failChatRow(phone.msgId, failedLine(error));
-            if (streamingMsgIdRef.current === null) setIsProcessing(false);
           }
           return;
         }
@@ -10388,72 +10308,6 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
       }),
     );
 
-    // Phone-initiated chat: main process streams tokens via gemini-stream-*; this
-    // event adds the user turn + streaming placeholder before tokens arrive.
-    cleanups.push(
-      window.electronAPI.onPhoneMirrorIncomingChat(({ message, streamId }) => {
-        // Main sent the attached screenshots with this question (the phone
-        // shows the same tray), so it takes them as a question typed here
-        // does, even while a Direct answer keeps the question off this chat.
-        const shots = attachedContextRef.current;
-        if (shots.length) setAttachedContext([]);
-        if (activeDirectAssistRef.current) return;
-        // The phone's newer question replaces its older one, and main says
-        // nothing more of that: its card is closed as it stands.
-        const older = phoneChatRef.current;
-        if (older && desktopChatRowsRef.current.has(older.msgId)) {
-          sealParkedStream(boundChatKey(older.msgId));
-          if (streamingMsgIdRef.current === older.msgId) { flushToken(); dropEmptySlotRow(); }
-          endBoundChatRow(older.msgId);
-        }
-        // A question typed or spoken here goes on in its own card, as with a
-        // second question asked here.
-        sealParkedStream('chat');
-        parkChatForNewQuestion();
-        flushToken();
-        dropEmptySlotRow();
-        requestStartTimeRef.current = Date.now();
-        const userId = genMessageId();
-        const placeholderId = `${userId}-reply`;
-        const phoneStreamId = Number(streamId);
-        phoneChatRef.current = { msgId: placeholderId, streamId: phoneStreamId };
-        chatRowByStreamRef.current.set(phoneStreamId, placeholderId);
-        desktopChatRowsRef.current.add(placeholderId);
-        // The slot is this question's now: an earlier one's claim on it would
-        // turn its words away.
-        chatStreamIdRef.current = null;
-        chatStreamSourceRef.current = 'phone';
-        streamingMsgIdRef.current = placeholderId;
-        streamingIntentRef.current = 'chat';
-        streamingTextRef.current = '';
-        streamingNodeRef.current = null;
-        setMessages((prev) => [
-          ...prev,
-          shots.length
-            ? {
-                id: userId,
-                role: 'user',
-                text: message,
-                hasScreenshot: true,
-                screenshotPreview: shots[0].preview,
-                screenshotPreviews: shots.map((shot) => shot.preview).filter(Boolean),
-              }
-            : { id: userId, role: 'user', text: message },
-          {
-            id: placeholderId,
-            role: 'system',
-            text: '',
-            intent: 'chat',
-            isStreaming: true,
-          },
-        ]);
-        setIsExpanded(true);
-        setIsProcessing(true);
-        pinAnswerPanel();
-        scrollToLatest();
-      }),
-    );
-
     return () => cleanups.forEach((fn) => fn());
   }, [currentModel, queueToken, flushToken, scrollToLatest]); // Ensure tracking captures correct model
 
@@ -10516,10 +10370,6 @@ const NativelyInterface: React.FC<NativelyInterfaceProps> = ({
         isRecordingRef.current = false;
         answerStopInFlightRef.current = false;
         setIsManualRecording(false);
-        // Told now, ahead of the question below: the [isManualRecording]
-        // effect reports it only after the question has reached main, and the
-        // phone would then add a second Thinking that nothing answers.
-        window.electronAPI?.phoneMirrorSetRecording?.(false);
         setManualTranscript('');
 
         const question = mergeTranscriptChunks(
@@ -12836,23 +12686,7 @@ Provide only the answer, nothing else.`;
   // banner that says something new (reconnecting → stopped, another pack
   // reason, another stand-in) shows again.
   const sttStatusBanner: { tone: 'warning' | 'error'; kind: 'stopped' | 'reconnecting' | 'backup' | 'pack' | 'behind'; title: string; message: string; key: string; settingsTab?: string; action?: string } | null =
-    packEndedReason
-      ? {
-          // Before every transcription case: when the pack is the cause, the
-          // provider advice below is wrong. Says what the pack covered, not
-          // that Pro stopped: a lifetime or Pro licence the user also owns
-          // keeps Pro on (packClockWiring re-checks it after this is sent).
-          tone: 'error',
-          kind: 'pack',
-          title: packEndedReason === 'hours_used' ? t('Your pack hours are used up') : t('Your pack has ended'),
-          message: sttFailed
-            ? t('Cheat it till you make it! transcription has stopped. Add hours or choose a plan in Plans & Billing.')
-            : t('What the pack included has stopped. Add hours or choose a plan in Plans & Billing.'),
-          settingsTab: 'plans',
-          action: t('Add hours'),
-          key: `pack:${packEndedReason}`,
-        }
-      : sttNotConfigured
+    sttNotConfigured
       ? null
       : sttFailed && !audioFailureBannerActive
         ? {
@@ -12919,9 +12753,9 @@ Provide only the answer, nothing else.`;
     'stt-warning': sttStatusBannerOpen && sttStatusBanner?.tone === 'warning',
     'ambient-mic': showAmbientMicNotice,
     guide: overlayGuide.wants,
-    trial: !!trial.banner,
-    'auto-answer-access': autoAnswerAccessNotice,
-    'pro-stand-down': proStandDownBanner !== null,
+    trial: false,
+    'auto-answer-access': false,
+    'pro-stand-down': false,
     'own-key-refused': ownKeyRefusedBanner !== null,
     'mirror-notice': mirrorNotice !== null,
     'auto-stop': autoStop.stopsAt !== null,
@@ -13413,12 +13247,7 @@ Provide only the answer, nothing else.`;
               {overlayGuide.wants && overlayGuide.node}
               </ChromeFold>
 
-              {/* The free trial that starts by itself with a meeting: it began,
-                  it is nearly over, it ran out, or it could not start
-                  (overlay/TrialNotice.tsx). Never blocks the overlay. */}
-              <ChromeFold show={!!trial.banner && bannerSlots.has('trial')} overlayVisible={isExpanded} requestHeightMotion={requestChromeHeightMotion} innerClassName="pt-3 pb-1" testId="fold-trial-notice">
-              {trial.banner && <TrialNoticeBanner trial={trial} />}
-              </ChromeFold>
+              {/* Trial notice banner suppressed for local build. */}
 
               {/* Nothing said for a while: Natively stops in a minute unless
                   something is said or the user keeps going
@@ -13484,50 +13313,9 @@ Provide only the answer, nothing else.`;
               )}
               </ChromeFold>
 
-              {/* Auto Answer was on but is paused: it is now Pro, or free when
-                  the user shares the transcripts of meetings where it runs
-                  (autoAnswerAccess.ts). Opens Settings › General, where the
-                  consent sheet explains exactly what is shared. */}
-              <ChromeFold show={autoAnswerAccessNotice && bannerSlots.has('auto-answer-access')} overlayVisible={isExpanded} requestHeightMotion={requestChromeHeightMotion} innerClassName="pt-3 pb-1" testId="fold-auto-answer-access">
-              {autoAnswerAccessNotice && (
-                <OverlayBanner
-                  className="mx-4"
-                  tone="warning"
-                  icon={<Sparkles strokeWidth={2.2} />}
-                  title={t('Auto Answer is paused')}
-                  message={t('Auto Answer is now part of Cheat it till you make it!. Keep it free by sharing meeting transcripts to improve it, or get Pro.')}
-                  onDismiss={() => setAutoAnswerAccessNotice(false)}
-                  dismissLabel={t('Dismiss')}
-                  actions={
-                    <OverlayBannerButton variant="primary" onClick={() => { setAutoAnswerAccessNotice(false); window.electronAPI?.openSettingsTab?.('general'); }}>
-                      {t('Choose')}
-                    </OverlayBannerButton>
-                  }
-                />
-              )}
-              </ChromeFold>
+              {/* Auto Answer Pro/sharing banner suppressed for local build. */}
 
-              {/* Without Pro a Pro mode was switched off, or the trial's end
-                  deleted the résumé (overlay/proStandDownCopy.mjs). Closing or
-                  acting on it tells main, which stops sending it. */}
-              <ChromeFold show={proStandDownBanner !== null && bannerSlots.has('pro-stand-down')} overlayVisible={isExpanded} requestHeightMotion={requestChromeHeightMotion} innerClassName="pt-3 pb-1" testId="fold-pro-stand-down">
-              {proStandDownBanner && (
-                <OverlayBanner
-                  className="mx-4"
-                  tone="warning"
-                  icon={<Lock strokeWidth={2.2} />}
-                  title={proStandDownBanner.title}
-                  message={proStandDownBanner.message}
-                  onDismiss={() => { setProStandDown(null); window.electronAPI?.proStandDownNoticeSeen?.()?.catch?.(() => {}); }}
-                  dismissLabel={t('Dismiss')}
-                  actions={
-                    <OverlayBannerButton variant="primary" onClick={() => { setProStandDown(null); window.electronAPI?.proStandDownNoticeSeen?.()?.catch?.(() => {}); window.electronAPI?.openSettingsTab?.(proStandDownBanner.tab); }}>
-                      {proStandDownBanner.action}
-                    </OverlayBannerButton>
-                  }
-                />
-              )}
-              </ChromeFold>
+              {/* Pro stand-down banner suppressed for local build. */}
 
               {/* One of the user's own AI keys is invalid or out of credit
                   (overlay/ownKeyRefusedCopy.mjs). The app skips it; this says
@@ -13624,16 +13412,6 @@ Provide only the answer, nothing else.`;
                   message={captureFallback.detail}
                   onDismiss={() => setCaptureFallback(null)}
                   dismissLabel={t('Dismiss page capture notice')}
-                  // The detail sends the user to pair or re-pair the extension
-                  // in Settings → Companion (tab id phone-mirror); take them there.
-                  actions={captureFallback.detail.includes('Settings → Companion') ? (
-                    <OverlayBannerButton
-                      variant="primary"
-                      onClick={() => window.electronAPI?.openSettingsTab?.('phone-mirror')}
-                    >
-                      {t('Open Companion')}
-                    </OverlayBannerButton>
-                  ) : undefined}
                 />
               )}
               </ChromeFold>

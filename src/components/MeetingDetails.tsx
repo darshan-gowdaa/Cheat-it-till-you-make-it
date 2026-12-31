@@ -31,7 +31,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 // Transcript turns, and which source-quality notes the page does not show. Kept pure so they are tested on their own.
 import { groupTranscriptTurns, isHiddenQualityNote } from '../lib/meetingNotesView.mjs';
-import { CalendarLinkChip, type CalendarEventSnapshot } from './meeting/CalendarLinkChip';
+type CalendarEventSnapshot = { id?: string; title?: string; startTime?: string; endTime?: string; link?: string; attendees?: Array<{ email: string; name?: string; response?: string }> };
 // Your notes, earlier versions, Source and rating (2026-10-15).
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { GenieModal } from './ui/GenieModal';
@@ -981,9 +981,9 @@ const NotesActions: React.FC<{
                             // Clear glass like its neighbours; on hover a soft ice-blue wash (.mn-suggest, index.css).
                             className="lg-sm mn-suggest max-w-full"
                             onClick={onRegenerateAsSuggested}
-                            disabled={isRegenerating || suggestion.needsPro}
+                            disabled={isRegenerating}
                         >
-                            {suggestion.needsPro ? `${suggestion.name} ${t('notes need Cheat it till you make it!')}` : `${t('Regenerate notes as')} ${suggestion.name}`}
+                            {`${t('Regenerate notes as')} ${suggestion.name}`}
                         </LiquidGlassButton>
                     </motion.div>
                 )}
@@ -1932,22 +1932,6 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
     const [isChatOpen, setIsChatOpen] = useState(false);
     // Usage tab: the screenshot preview being viewed full size (UsageImageViewer).
     const [imageViewer, setImageViewer] = useState<{ images: string[]; index: number } | null>(null);
-    // The connected calendar account's first name: what the transcript calls the
-    // user when the meeting has no saved `me` label (resolveSpeakerName). Null = "Me".
-    // Same cleanup as the main process's calendarSpeakerLabels (never an address).
-    const [calendarUserName, setCalendarUserName] = useState<string | null>(null);
-    useEffect(() => {
-        let live = true;
-        window.electronAPI?.getCalendarStatus?.()
-            .then((s) => {
-                // First name only, like the main process's labels (firstNameOf):
-                // "Evin", not the account's "Evin John Ignatious".
-                const name = (s?.connected ? s.name ?? '' : '').replace(/\s+/g, ' ').trim();
-                if (live) setCalendarUserName(name && !name.includes('@') ? name.split(' ')[0].slice(0, 80) : null);
-            })
-            .catch(() => { if (live) setCalendarUserName(null); });
-        return () => { live = false; };
-    }, []);
     // Tell the host, and take it back on the way out: the page unmounts with
     // the chat still open when the user goes back to the list.
     // The screenshot viewer rides the same lift: its dim covers the whole window,
@@ -2550,15 +2534,6 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
                 // It went through this time (Pro or a trial since): no longer marked.
                 const okId = opts?.modeId;
                 if (okId) setTemplatesNeedingPro((prev) => { if (!prev.has(okId)) return prev; const next = new Set(prev); next.delete(okId); return next; });
-            } else if (res?.error === 'pro_required') {
-                // From the picker: that template is marked and the page says why.
-                // Otherwise the suggestion's own refusal, as before.
-                const picked = opts?.modeId && opts.modeId !== v3Mode?.detectedModeId
-                    ? templateModes.find((m) => m.id === opts.modeId) : undefined;
-                if (picked) {
-                    setTemplatesNeedingPro((prev) => new Set(prev).add(picked.id));
-                    setGatedTemplateName(picked.name);
-                } else setDetectedNeedsPro(true);
             }
         } catch { /* swallow */ } finally { setIsRegenerating(false); }
     };
@@ -2674,10 +2649,8 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
         // Read before the await: the text on screen when the button was pressed.
         const { subject, body } = followUpText();
         void saveFollowUp(true);
-        const status = await window.electronAPI?.getCalendarStatus?.().catch(() => null);
         const to = fuToList();
-        const account = status?.connected ? status.email : undefined;
-        await openFilledIn(body, async (text) => !!(await window.electronAPI?.openExternal?.(gmailComposeUrl({ to, subject, body: text, account })))?.ok);
+        await openFilledIn(body, async (text) => !!(await window.electronAPI?.openExternal?.(gmailComposeUrl({ to, subject, body: text })))?.ok);
     };
     // "Send with default client": the system's mail app (Mail, Outlook…), filled in.
     const mailFollowUp = async () => {
@@ -2779,7 +2752,7 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
         const lower = (rawSpeaker || '').toLowerCase();
         const id = /^(user|me)$/.test(lower) ? 'me' : (/^(interviewer|them|other|system|assistant)$/.test(lower) ? 'speaker_1' : lower.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'unknown');
         if (labels[id]) return labels[id];
-        if (id === 'me') return calendarUserName || 'Me';
+        if (id === 'me') return 'Me';
         if (id === 'speaker_1') return 'Speaker 1';
         const voice = /^speaker_(\d+)$/.exec(id);
         if (voice) return `Speaker ${voice[1]}`;
@@ -3231,10 +3204,6 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         {(() => {
                             return (
                                 <div className="flex items-center gap-5 min-w-0">
-                                    {/* Which calendar event this was: linked, or offered when a calendar
-                                        is connected. A meeting-level action, so it sits with Share rather
-                                        than on the date line. See meeting/CalendarLinkChip. */}
-                                    <CalendarLinkChip meetingId={meeting.id} meetingTitle={meeting.title} event={meeting.calendarEvent} isLight={isLight} onChanged={reloadMeeting} />
                                     {/* Copy (the tab you are on), export and send: PDF, a shareable file,
                                         a link, Slack, Notion, CRM (meeting/ShareMenu). */}
                                     <ShareMenu
@@ -3458,18 +3427,6 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                                 </NotesActions>
                                             );
                                         })()}
-                                        {gatedTemplateName && (
-                                            <p className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-text-secondary">
-                                                <span>{`${gatedTemplateName} ${t('notes need Cheat it till you make it!')}`}</span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { void window.electronAPI?.openSettingsTab?.('plans'); }}
-                                                    className="text-[12.5px] font-medium text-text-primary hover:underline"
-                                                >
-                                                    {t('See plans')}
-                                                </button>
-                                            </p>
-                                        )}
                                         {v3SummaryStatus && v3SummaryStatus !== 'completed' && (
                                             <span className="inline-flex items-center gap-1.5 text-[11px] text-amber-400">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />

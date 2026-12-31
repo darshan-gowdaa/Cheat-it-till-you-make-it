@@ -8,8 +8,7 @@
 // Pure: every source is passed in, so the save path and Regenerate build the
 // same inputs and the tests need no database.
 
-import type { CalendarEventSnapshot } from '../calendar/calendarSessionMatch';
-import { buildMeetingPeopleContext, formatMeetingPeopleBlock, type KnownPersonInput, type MeetingPeopleContext } from './meetingNotesContext';
+import { buildMeetingPeopleContext, formatMeetingPeopleBlock, type CalendarEventSnapshot, type KnownPersonInput, type MeetingPeopleContext } from './meetingNotesContext';
 import { findPreviousSeriesMeeting, formatLastTimeBlock, type SeriesCandidate } from './recurringMeetings';
 
 export interface NotesInputsSource {

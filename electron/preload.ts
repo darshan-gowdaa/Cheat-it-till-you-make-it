@@ -9,7 +9,6 @@ import type { ConnectorsApi } from '../src/types/connectors';
 import type { AutoAnswerModelInstall, AutoAnswerModelSavings } from './premium/autoAnswer';
 type AutoAnswerModelState = { install: AutoAnswerModelInstall; savings: AutoAnswerModelSavings; judgeViaNatively?: boolean };
 import { PAGE_CAPTURE_FALLBACK_CHANNEL, PAGE_CAPTURE_STARTED_CHANNEL, type PageCaptureFallbackNotice } from './services/pageCaptureFallback';
-import type { CalendarSourceId as CalendarSourceIdInfo, CalendarSourceStatus as CalendarSourceStatusInfo } from './services/calendar/providers/types';
 
 // Out of sight for a while: images, program text and empty heap room go (utils/hiddenPageMemory.ts).
 ipcRenderer.on('release-page-memory', () => webFrame.clearCache());
@@ -254,7 +253,6 @@ interface ElectronAPI {
   setNvidiaNimApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; sttProviderCleared?: boolean }>;
   /** `retrievalDeactivated` is true when CLEARING the key also switched an OpenRouter embedding/reranker off. */
   setOpenrouterApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; retrievalDeactivated?: boolean }>;
-  setFluxionConfig: (config: { apiKey?: string; protocol?: 'openai' | 'anthropic' }) => Promise<{ success: boolean; error?: string; message?: string; protocol?: 'openai' | 'anthropic'; protocolDetected?: boolean }>;
   setAgentRouterApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; message?: string }>;
   setLitellmConfig: (config: { apiKey: string; baseURL: string; maxTokens?: number }) => Promise<{ success: boolean; error?: string }>;
   getAvailableLiteLLMModels: () => Promise<string[]>;
@@ -318,8 +316,6 @@ interface ElectronAPI {
     hasDeepseekKey: boolean;
     hasNvidiaNimKey?: boolean;
     hasOpenrouterKey?: boolean;
-    hasFluxionKey?: boolean;
-    fluxionProtocol?: 'openai' | 'anthropic';
     hasAgentRouterKey?: boolean;
     disabledProviders?: string[];
     cloudEnabledModels?: Record<string, string[]>;
@@ -757,7 +753,6 @@ interface ElectronAPI {
     },
   ) => Promise<boolean>;
   onMeetingsUpdated: (callback: () => void) => () => void;
-  onCalendarConnectionChanged: (callback: (connected: boolean) => void) => () => void;
 
   // Intelligence Mode Events
   onIntelligenceAssistUpdate: (callback: (data: { insight: string }) => void) => () => void;
@@ -905,10 +900,7 @@ interface ElectronAPI {
   // Follow-up Email
   generateFollowupEmail: (input: any) => Promise<string>;
   extractEmailsFromTranscript: (transcript: Array<{ text: string }>) => Promise<string[]>;
-  getCalendarAttendees: (eventId: string) => Promise<Array<{ email: string; name: string }>>;
-  getMeetingCalendarCandidates: (meetingId: string) => Promise<Array<{ id: string; title: string; startTime: string; endTime: string; link?: string; attendees: Array<{ email: string; name?: string; response?: string }>; linkedBy: string }>>;
   getMeetingRecordingSpan: (meetingId: string) => Promise<{ startMs: number; endMs: number } | null>;
-  setMeetingCalendarEvent: (meetingId: string, eventId: string | null) => Promise<{ success: boolean }>;
   openMailto: (params: {
     to: string;
     subject: string;
@@ -985,22 +977,10 @@ interface ElectronAPI {
     callback: (data: { mode: 'system' | 'light' | 'dark'; resolved: 'light' | 'dark' }) => void,
   ) => () => void;
 
-  // Calendar
-  calendarConnect: () => Promise<{ success: boolean; error?: string }>;
-  calendarDisconnect: () => Promise<{ success: boolean; error?: string }>;
-  getCalendarStatus: () => Promise<{ connected: boolean; email?: string; name?: string }>;
-  getSyncedCalendars: () => Promise<Array<{ id: string; name: string; primary: boolean; color?: string }>>;
-  /** Every calendar source this platform offers, with where each stands (Settings › Calendar). */
-  getCalendarSources: () => Promise<CalendarSourceStatusInfo[]>;
-  /** Connects one source; `input` is the pasted link for 'ics'. `error` is a sentence for the row. */
-  calendarSourceConnect: (id: CalendarSourceIdInfo, input?: string) => Promise<{ success: boolean; error?: string }>;
-  calendarSourceDisconnect: (id: CalendarSourceIdInfo) => Promise<{ success: boolean }>;
   getMeetingDetectionEnabled: () => Promise<boolean>;
   setMeetingDetectionEnabled: (on: boolean) => Promise<{ success: boolean; error?: string }>;
   getMeetingAutoStartEnabled: () => Promise<boolean>;
   setMeetingAutoStartEnabled: (on: boolean) => Promise<{ success: boolean; error?: string }>;
-  getCalendarReminderMinutes: () => Promise<number>;
-  setCalendarReminderMinutes: (minutes: number) => Promise<{ success: boolean; error?: string }>;
   /** The "meeting detected" offer for the launcher's panel (null clears it). */
   onMeetingOffer: (callback: (offer: MeetingOfferPayload | null) => void) => () => void;
   getMeetingOffer: () => Promise<MeetingOfferPayload | null>;
@@ -1041,9 +1021,6 @@ interface ElectronAPI {
   onAssistLastTimeRecap: (callback: (payload: any) => void) => () => void;
   getCatchUpEnabled: () => Promise<boolean>;
   setCatchUpEnabled: (on: boolean) => Promise<{ success: boolean; error?: string }>;
-  assistGetSender: () => Promise<{ name: string | null; email: string | null; google: boolean }>;
-  assistOpenMailDraft: (url: string) => Promise<{ ok: boolean; error?: string }>;
-  onAssistReminderDraft: (callback: (req: { kind: string; event: any }) => void) => () => void;
   /** Show (the time it stops at) or clear (null) the "stops in 1 minute" notice. */
   onMeetingAutoStopNotice: (callback: (data: { stopsAt: number | null }) => void) => () => void;
   /** The notes window (`?window=notes`): the overlay's Notes button, its own X. */
@@ -1064,11 +1041,6 @@ interface ElectronAPI {
   /** The note template for the running (or next) meeting's notes; null clears. */
   liveNotesSetTemplate: (id: string | null) => Promise<{ success: boolean; error?: 'pro_required' | 'unknown_template' }>;
   liveNotesGetTemplate: () => Promise<string | null>;
-  /** The calendar's events around now, for "Link a different event". */
-  liveNotesCalendarCandidates: () => Promise<Array<{ id: string; title: string; startTime: string; endTime: string; people: number }>>;
-  liveNotesLinkEvent: (eventId: string | null) => Promise<{ success: boolean }>;
-  /** Add or remove a person on the linked event, for this meeting only. */
-  liveNotesSetAttendees: (change: { add?: string; remove?: string }) => Promise<{ success: boolean; error?: string }>;
   /** Every change of the notes window's text (main keeps it with the meeting). */
   liveNotesSetText: (text: string) => void;
   onLiveNotesState: (callback: (state: { phase: 'idle' | 'live' | 'ended'; meetingId: string | null; text?: string }) => void) => () => void;
@@ -1087,19 +1059,8 @@ interface ElectronAPI {
   /** Compare two versions of the notes blind: A and B in a random order, named only after the pick. */
   compareMeetingNotesStart: (input: { meetingId: string; versions: [number | 'current', number | 'current'] }) => Promise<{ id: string; a: any; b: any } | null>;
   compareMeetingNotesPick: (input: { id: string; choice: 'A' | 'B' | 'same'; reason?: string }) => Promise<NotesComparePickResult | null>;
-  /** A notification's Start (a detected call, the calendar reminder), relayed by main to the launcher. */
-  onMeetingStartRequest: (callback: (req: { title?: string; calendarEventId?: string; via?: 'detected' | 'reminder' }) => void) => () => void;
-  getUpcomingEvents: () => Promise<
-    Array<{
-      id: string;
-      title: string;
-      startTime: string;
-      endTime: string;
-      link?: string;
-      source: CalendarSourceIdInfo;
-    }>
-  >;
-  calendarRefresh: () => Promise<{ success: boolean; error?: string; fresh?: boolean }>;
+  /** A notification's Start (a detected call), relayed by main to the launcher. */
+  onMeetingStartRequest: (callback: (req: { title?: string; via?: 'detected' }) => void) => () => void;
 
   // Auto-Update
   onUpdateAvailable: (callback: (info: any) => void) => () => void;
@@ -1981,56 +1942,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   skillsPreview: (payload: SkillUploadPayload) =>
     ipcRenderer.invoke('skills:upload', payload, { autoInstall: false }),
 
-  // Phone Mirror — stream live AI responses to a paired phone over the LAN.
-  phoneMirrorGetInfo: () => ipcRenderer.invoke('phone-mirror:get-info'),
-  phoneMirrorEnable: (exposeOnLan: boolean) =>
-    ipcRenderer.invoke('phone-mirror:enable', exposeOnLan),
-  phoneMirrorDisable: () => ipcRenderer.invoke('phone-mirror:disable'),
-  phoneMirrorSetLan: (exposeOnLan: boolean) =>
-    ipcRenderer.invoke('phone-mirror:set-lan', exposeOnLan),
-  phoneMirrorRotateToken: () => ipcRenderer.invoke('phone-mirror:rotate-token'),
-  phoneMirrorArmExtension: () => ipcRenderer.invoke('phone-mirror:arm-extension'),
-  phoneMirrorListTabs: () => ipcRenderer.invoke('phone-mirror:list-tabs'),
-  phoneMirrorCaptureTab: (tabId: number) => ipcRenderer.invoke('phone-mirror:capture-tab', tabId),
-  phoneMirrorRequestAutoContext: () => ipcRenderer.invoke('phone-mirror:request-auto-context'),
-  phoneMirrorPushScreenshot: (screenshotPath?: string) =>
-    ipcRenderer.invoke('phone-mirror:push-screenshot', screenshotPath),
-  // The overlay's attached-screenshot tray, and the screenshots a question was
-  // sent with, mirrored on the phone (overlay window only; main checks).
-  phoneMirrorSetAttachments: (items: Array<{ path: string; preview: string }>) =>
-    ipcRenderer.send('phone-mirror:attachments', items),
-  phoneMirrorImagesSent: (id: string, paths: string[]) =>
-    ipcRenderer.send('phone-mirror:images-sent', id, paths),
-  // The Answer button is recording the mic (reads Stop); the phone's chip follows.
-  phoneMirrorSetRecording: (active: boolean) =>
-    ipcRenderer.send('phone-mirror:recording', active),
-  // The phone took a screenshot or photo off the tray; the overlay removes it.
-  onPhoneMirrorDetach: (callback: (data: { path: string }) => void) => {
-    const subscription = (_: any, data: any) => callback(data);
-    ipcRenderer.on('phone-mirror:detach', subscription);
-    return () => {
-      ipcRenderer.removeListener('phone-mirror:detach', subscription);
-    };
-  },
   // Smart Browser Context v2 — auto-capture settings.
   browserContextGetSettings: () => ipcRenderer.invoke('browser-context:get-settings'),
   browserContextSetSettings: (patch: Record<string, boolean>) =>
     ipcRenderer.invoke('browser-context:set-settings', patch),
-  onPhoneMirrorStatus: (callback: (info: any) => void) => {
-    const subscription = (_: any, info: any) => callback(info);
-    ipcRenderer.on('phone-mirror:status', subscription);
-    return () => {
-      ipcRenderer.removeListener('phone-mirror:status', subscription);
-    };
-  },
-  onPhoneMirrorIncomingChat: (callback: (data: { message: string; streamId: string }) => void) => {
-    const subscription = (_: any, data: any) => callback(data);
-    ipcRenderer.on('phone-mirror:incoming-chat', subscription);
-    return () => {
-      ipcRenderer.removeListener('phone-mirror:incoming-chat', subscription);
-    };
-  },
-
   onSettingsVisibilityChange: (callback: (isVisible: boolean) => void) => {
     const subscription = (_: any, isVisible: boolean) => callback(isVisible);
     ipcRenderer.on('settings-visibility-changed', subscription);
@@ -2064,7 +1979,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('switch-to-ollama', model, url),
   switchToGemini: (apiKey?: string, modelId?: string) =>
     ipcRenderer.invoke('switch-to-gemini', apiKey, modelId),
-  testLlmConnection: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) =>
+  testLlmConnection: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey: string) =>
     ipcRenderer.invoke('test-llm-connection', provider, apiKey),
   selectServiceAccount: () => ipcRenderer.invoke('select-service-account'),
 
@@ -2076,7 +1991,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setDeepseekApiKey: (apiKey: string) => ipcRenderer.invoke('set-deepseek-api-key', apiKey),
   setNvidiaNimApiKey: (apiKey: string) => ipcRenderer.invoke('set-nvidia-nim-api-key', apiKey),
   setOpenrouterApiKey: (apiKey: string) => ipcRenderer.invoke('set-openrouter-api-key', apiKey),
-  setFluxionConfig: (config: { apiKey?: string; protocol?: 'openai' | 'anthropic' }) => ipcRenderer.invoke('set-fluxion-config', config),
   setAgentRouterApiKey: (apiKey: string) => ipcRenderer.invoke('set-agentrouter-api-key', apiKey),
   setLitellmConfig: (config: { apiKey: string; baseURL: string; maxTokens?: number }) => ipcRenderer.invoke('set-litellm-config', config),
   getAvailableLiteLLMModels: () => ipcRenderer.invoke('get-available-litellm-models'),
@@ -2734,13 +2648,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('meetings-updated', subscription);
     };
   },
-  onCalendarConnectionChanged: (callback: (connected: boolean) => void) => {
-    const subscription = (_: unknown, connected: boolean) => callback(!!connected);
-    ipcRenderer.on('calendar-connection-changed', subscription);
-    return () => {
-      ipcRenderer.removeListener('calendar-connection-changed', subscription);
-    };
-  },
 
   // Window Mode
   setWindowMode: (mode: 'launcher' | 'overlay', inactive?: boolean) =>
@@ -3083,10 +2990,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   generateFollowupEmail: (input: any) => ipcRenderer.invoke('generate-followup-email', input),
   extractEmailsFromTranscript: (transcript: Array<{ text: string }>) =>
     ipcRenderer.invoke('extract-emails-from-transcript', transcript),
-  getCalendarAttendees: (eventId: string) => ipcRenderer.invoke('get-calendar-attendees', eventId),
-  getMeetingCalendarCandidates: (meetingId: string) => ipcRenderer.invoke('meeting-calendar-candidates', meetingId),
   getMeetingRecordingSpan: (meetingId: string) => ipcRenderer.invoke('meeting-recording-span', meetingId),
-  setMeetingCalendarEvent: (meetingId: string, eventId: string | null) => ipcRenderer.invoke('meeting-set-calendar-event', { meetingId, eventId }),
   openMailto: (params: { to: string; subject: string; body: string }) =>
     ipcRenderer.invoke('open-mailto', params),
   getMailAppInfo: () => ipcRenderer.invoke('mail-app-info'),
@@ -3218,20 +3122,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     };
   },
 
-  // Calendar API
-  calendarConnect: () => ipcRenderer.invoke('calendar-connect'),
-  calendarDisconnect: () => ipcRenderer.invoke('calendar-disconnect'),
-  getCalendarStatus: () => ipcRenderer.invoke('get-calendar-status'),
-  getSyncedCalendars: () => ipcRenderer.invoke('calendar-get-synced-calendars'),
-  getCalendarSources: () => ipcRenderer.invoke('calendar-get-sources'),
-  calendarSourceConnect: (id: CalendarSourceIdInfo, input?: string) => ipcRenderer.invoke('calendar-source-connect', id, input),
-  calendarSourceDisconnect: (id: CalendarSourceIdInfo) => ipcRenderer.invoke('calendar-source-disconnect', id),
   getMeetingDetectionEnabled: () => ipcRenderer.invoke('get-meeting-detection-enabled'),
   setMeetingDetectionEnabled: (on: boolean) => ipcRenderer.invoke('set-meeting-detection-enabled', on),
   getMeetingAutoStartEnabled: () => ipcRenderer.invoke('get-meeting-auto-start-enabled'),
   setMeetingAutoStartEnabled: (on: boolean) => ipcRenderer.invoke('set-meeting-auto-start-enabled', on),
-  getCalendarReminderMinutes: () => ipcRenderer.invoke('get-calendar-reminder-minutes'),
-  setCalendarReminderMinutes: (minutes: number) => ipcRenderer.invoke('set-calendar-reminder-minutes', minutes),
   onMeetingOffer: (callback: (offer: MeetingOfferPayload | null) => void) => {
     const subscription = (_: any, offer: MeetingOfferPayload | null) => callback(offer);
     ipcRenderer.on('meeting:offer', subscription);
@@ -3278,15 +3172,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   getCatchUpEnabled: () => ipcRenderer.invoke('assist:get-catch-up-enabled'),
   setCatchUpEnabled: (on: boolean) => ipcRenderer.invoke('assist:set-catch-up-enabled', on),
-  assistGetSender: () => ipcRenderer.invoke('assist:get-sender'),
-  assistOpenMailDraft: (url: string) => ipcRenderer.invoke('assist:open-mail-draft', url),
-  onAssistReminderDraft: (callback: (req: { kind: string; event: any }) => void) => {
-    const subscription = (_: any, req: any) => { if (req && typeof req === 'object') callback(req); };
-    ipcRenderer.on('assist:reminder-draft', subscription);
-    return () => {
-      ipcRenderer.removeListener('assist:reminder-draft', subscription);
-    };
-  },
   getFollowMeetingMute: () => ipcRenderer.invoke('get-follow-meeting-mute'),
   getDictationEnabled: () => ipcRenderer.invoke('get-dictation-enabled'),
   setDictationEnabled: (on: boolean) => ipcRenderer.invoke('set-dictation-enabled', on),
@@ -3320,9 +3205,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   liveNotesSetTitle: (title: string) => ipcRenderer.invoke('live-notes:set-title', title),
   liveNotesSetTemplate: (id: string | null) => ipcRenderer.invoke('live-notes:set-template', id),
   liveNotesGetTemplate: () => ipcRenderer.invoke('live-notes:get-template'),
-  liveNotesCalendarCandidates: () => ipcRenderer.invoke('live-notes:calendar-candidates'),
-  liveNotesLinkEvent: (eventId: string | null) => ipcRenderer.invoke('live-notes:link-event', { eventId }),
-  liveNotesSetAttendees: (change: { add?: string; remove?: string }) => ipcRenderer.invoke('live-notes:set-attendees', change),
   liveNotesSetText: (text: string) => ipcRenderer.send('live-notes:set-text', text),
   onLiveNotesState: (callback: (state: { phase: 'idle' | 'live' | 'ended'; meetingId: string | null; text?: string }) => void) => {
     const subscription = (_: any, value: any) => callback(value);
@@ -3353,15 +3235,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('meeting-auto-stop-notice', subscription);
     };
   },
-  onMeetingStartRequest: (callback: (req: { title?: string; calendarEventId?: string; via?: 'detected' | 'reminder' }) => void) => {
+  onMeetingStartRequest: (callback: (req: { title?: string; via?: 'detected' }) => void) => {
     const subscription = (_: any, req: any) => callback(req && typeof req === 'object' ? req : {})
     ipcRenderer.on('meeting:start-request', subscription)
     return () => {
       ipcRenderer.removeListener('meeting:start-request', subscription)
     }
   },
-  getUpcomingEvents: () => ipcRenderer.invoke('get-upcoming-events'),
-  calendarRefresh: () => ipcRenderer.invoke('calendar-refresh'),
 
   // Auto-Update
   onUpdateAvailable: (callback: (info: any) => void) => {
@@ -3679,7 +3559,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTavilyApiKey: (apiKey: string) => ipcRenderer.invoke('set-tavily-api-key', apiKey),
 
   // Dynamic Model Discovery & Live Catalog
-  fetchProviderModels: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) =>
+  fetchProviderModels: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey: string) =>
     ipcRenderer.invoke('fetch-provider-models', provider, apiKey),
   onLiveCatalogUpdated: (callback: (data: { provider?: string; models?: any[] }) => void) => {
     const subscription = (_: any, data: { provider?: string; models?: any[] }) => callback(data);
@@ -3688,7 +3568,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('models-catalog-updated', subscription);
     };
   },
-  setProviderPreferredModel: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) =>
+  setProviderPreferredModel: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) =>
     ipcRenderer.invoke('set-provider-preferred-model', provider, modelId),
 
   // License Management

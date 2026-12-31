@@ -13,7 +13,6 @@ export const DIRECT_ASSIST_PROVIDERS = [
   'deepseek',
   'nvidia_nim',
   'openrouter',
-  'fluxion',
   'agentrouter',
   'litellm',
   'ninerouter',

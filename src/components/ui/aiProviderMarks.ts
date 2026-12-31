@@ -31,9 +31,6 @@ import nvidiaMark from '../../assets/provider-logos/nvidia.svg?raw';
 import openrouterMark from '../../assets/provider-logos/openrouter.svg?raw';
 import voyageMark from '../../assets/provider-logos/voyage.svg?raw';
 import jinaMark from '../../assets/provider-logos/jina.svg?raw';
-// Sidrune AI (Fluxion AI until Oct 2026): their own one-colour logomark, from
-// the logo pack they sent, recoloured to currentColor like the marks above.
-import sidruneMark from '../../assets/provider-logos/sidrune.svg?raw';
 // LiteLLM ships its mark only as a raster favicon (160x160 PNG), so this one is a
 // URL rather than inlined markup. No currentColor to resolve in a PNG, so <img>
 // loses nothing here. Vendored from BerriAI/litellm — MIT, and outside the
@@ -50,7 +47,7 @@ import agentrouterMark from '../../assets/provider-logos/agentrouter.png';
 import opencodeMark from '../../assets/provider-logos/opencode.svg?raw';
 // Our own app icon, for the Natively API row. Raster and full-colour, so it is a
 // URL rendered with <img> for the same reason as litellm.
-import nativelyIcon from '../../../assets/icon-512.png';
+import nativelyIcon from '../../assets/logo.webp';
 
 /**
  * Monogram letters + the tile wash colour, for providers with no vendored mark
@@ -79,9 +76,6 @@ export const AI_PROVIDER_BRANDS: Record<string, { mono: string; brand: string }>
     // variants: OpenRouter lime, Voyage deep teal. The MARKS themselves take the
     // monochrome variant — see the README's "Colour vs monochrome".
     openrouter: { mono: 'OR', brand: '#C8FF00' },
-    // Sidrune's brand is black and white (their logo pack has no colour), so
-    // the wash is the same neutral grey as Ollama's, another one-colour mark.
-    fluxion:  { mono: 'SR', brand: '#9CA3AF' },
     // Sampled from the shipping asset: the dominant saturated pixel of the
     // disc's pink half.
     agentrouter: { mono: 'AR', brand: '#F868B8' },
@@ -142,7 +136,6 @@ export const AI_PROVIDER_MARKS: Record<string, string> = {
     openrouter: openrouterMark,
     voyage: voyageMark,
     jina: jinaMark,
-    fluxion: sidruneMark,
     opencode: opencodeMark,
 };
 

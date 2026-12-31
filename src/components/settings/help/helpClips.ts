@@ -23,10 +23,6 @@ import stealthDark from '../../../assets/help/stealth-dark.webm';
 import stealthLight from '../../../assets/help/stealth-light.webm';
 import verifyDark from '../../../assets/help/verify-dark.webm';
 import verifyLight from '../../../assets/help/verify-light.webm';
-import phoneDark from '../../../assets/help/phone-dark.webm';
-import phoneLight from '../../../assets/help/phone-light.webm';
-import syncDark from '../../../assets/help/sync-dark.webm';
-import syncLight from '../../../assets/help/sync-light.webm';
 import modesDark from '../../../assets/help/modes-dark.webm';
 import modesLight from '../../../assets/help/modes-light.webm';
 import profileDark from '../../../assets/help/profile-dark.webm';
@@ -41,8 +37,6 @@ import shareDark from '../../../assets/help/share-dark.webm';
 import shareLight from '../../../assets/help/share-light.webm';
 import mcpDark from '../../../assets/help/mcp-dark.webm';
 import mcpLight from '../../../assets/help/mcp-light.webm';
-import calendarDark from '../../../assets/help/calendar-dark.webm';
-import calendarLight from '../../../assets/help/calendar-light.webm';
 import searchDark from '../../../assets/help/search-dark.webm';
 import searchLight from '../../../assets/help/search-light.webm';
 import permissionsCardDark from '../../../assets/help/permissions-card-dark.webp';
@@ -105,19 +99,6 @@ export const HELP_CLIPS = {
     dark: { src: verifyDark, size: [972, 694], duration: 7.53, chapters: [{ at: 0.51, label: "Show advanced settings" }, { at: 4.21, label: "Turn on Verify coding answers" }] },
     light: { src: verifyLight, size: [972, 694], duration: 7.53, chapters: [{ at: 0.52, label: "Show advanced settings" }, { at: 4.21, label: "Turn on Verify coding answers" }] },
   },
-  // The companion page in a phone-sized browser during a bench call, composited
-  // onto a pastel backdrop. No pairing link or code is on screen.
-  phone: {
-    label: "Phone Mirror on a phone during a call: the question shows in the live transcript, What to Say is tapped, and the answer appears on the phone.",
-    dark: { src: phoneDark, size: [972, 760], duration: 14.93, chapters: [{ at: 0.5, label: "They ask a question" }, { at: 6.1, label: "Tap What to Say" }, { at: 9.82, label: "Read the answer" }] },
-    light: { src: phoneLight, size: [972, 760], duration: 15.13, chapters: [{ at: 0.5, label: "They ask a question" }, { at: 6.9, label: "Tap What to Say" }, { at: 10.45, label: "Read the answer" }] },
-  },
-  // The QR code and pairing link are blurred: they carry a working token.
-  sync: {
-    label: "Settings, Companion: Phone Mirror is turned on, then Show code reveals the pairing code and link (blurred in this recording).",
-    dark: { src: syncDark, size: [972, 694], duration: 7.27, chapters: [{ at: 0.51, label: "Turn on Phone Mirror" }, { at: 3.5, label: "Show the code" }] },
-    light: { src: syncLight, size: [972, 694], duration: 7.23, chapters: [{ at: 0.52, label: "Turn on Phone Mirror" }, { at: 3.52, label: "Show the code" }] },
-  },
   modes: {
     label: "The Launcher: Modes opens, a mode is picked, a Real-time prompt is typed and saved, then the mode is set active.",
     dark: { src: modesDark, size: [972, 680], duration: 11.9, chapters: [{ at: 0.51, label: "Open Modes" }, { at: 2.49, label: "Pick a mode" }, { at: 4.13, label: "Write a prompt" }, { at: 8.48, label: "Set it active" }] },
@@ -155,12 +136,6 @@ export const HELP_CLIPS = {
     label: "Settings, Connectors: MCP is turned on, then the setup for Claude Code, Claude Desktop, Cursor and Codex is shown in turn (blurred in this recording).",
     dark: { src: mcpDark, size: [972, 694], duration: 10.43, chapters: [{ at: 0.51, label: "Turn it on" }, { at: 4.91, label: "Pick your app" }] },
     light: { src: mcpLight, size: [972, 694], duration: 10.47, chapters: [{ at: 0.51, label: "Turn it on" }, { at: 4.92, label: "Pick your app" }] },
-  },
-  // A demo week (example.com people), served to the recording instance in memory.
-  calendar: {
-    label: "Settings, Calendar: Connect on Google Calendar links a demo account, the week's meetings appear by day, Start shows on the meeting about to begin, then Detect meetings.",
-    dark: { src: calendarDark, size: [972, 694], duration: 17.2, chapters: [{ at: 0.51, label: "Connect it" }, { at: 4.19, label: "See your week" }, { at: 9.44, label: "Start a meeting" }, { at: 12.91, label: "Detect meetings" }] },
-    light: { src: calendarLight, size: [972, 694], duration: 17.23, chapters: [{ at: 0.51, label: "Connect it" }, { at: 4.2, label: "See your week" }, { at: 9.45, label: "Start a meeting" }, { at: 12.91, label: "Detect meetings" }] },
   },
   search: {
     label: "The Launcher: search opens, typing a name finds a past meeting, and choosing it opens that meeting.",

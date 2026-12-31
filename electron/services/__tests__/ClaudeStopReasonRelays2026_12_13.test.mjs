@@ -1,5 +1,5 @@
 // Code review 2026-12-13, findings 5-6: a Claude reply that ended with no answer (stop_reason "refusal", or
-// max_tokens with no text) on the relays that speak the Anthropic protocol (AgentRouter, Sidrune) must throw with
+// max_tokens with no text) on the relays that speak the Anthropic protocol (AgentRouter) must throw with
 // claudeStopReason, as the native adapters do; the non-streaming chat route must fall through to its fallback chain
 // instead of showing the internal message. Real Anthropic SDK against a local server; NOT executed against a provider.
 //
@@ -55,23 +55,15 @@ describe('5. relay Claude streams on stop_reason', () => {
   const base = (model) => {
     const h = Object.create(llm.LLMHelper.prototype);
     Object.assign(h, { isLocalOnlyMode: false, isProviderDisabled: () => false, currentModelId: model, assertOutboundScopes: () => {},
-      rateLimiters: { agentrouter: { acquire: async () => {} }, fluxion: { acquire: async () => {} } } });
+      rateLimiters: { agentrouter: { acquire: async () => {} } } });
     return h;
   };
   const agentRouter = () => { const h = base('agentrouter/claude-opus-5-5'); h._agentrouterAnthropicClient = new Anthropic({ apiKey: 'k', baseURL: origin, maxRetries: 0 }); return h; };
-  const sidrune = () => {
-    const h = base('claude-opus-5-5');
-    h._fluxionAnthropicClient = new Anthropic({ apiKey: 'k', baseURL: origin, maxRetries: 0 });
-    h.fluxionProtocol = 'anthropic';
-    h.fluxionWireModel = (m) => String(m).replace(/^[a-z]+\//, '');
-    return h;
-  };
   const drain = async (gen) => { let t = ''; for await (const p of gen) t += p; return t; };
 
   for (const [name, make, call] of [
     ['AgentRouter stream', agentRouter, (h) => drain(h.streamWithAgentRouter('q', 'SYS', undefined, undefined, 'agentrouter/claude-opus-5-5', { maxTokens: 256 }))],
     ['AgentRouter generate (the fast-call and chat path)', agentRouter, (h) => h.generateWithAgentRouter('q', 'SYS', undefined, 'agentrouter/claude-opus-5-5')],
-    ['Sidrune stream', sidrune, (h) => drain(h.streamWithFluxion('q', 'SYS', undefined, undefined, 'claude-opus-5-5'))],
   ]) {
     test(`${name}: a refusal with no text throws with claudeStopReason`, async () => {
       stopReason = 'refusal'; text = '';
@@ -101,9 +93,8 @@ describe('5. relay Claude streams on stop_reason', () => {
 
 describe('6. a Claude refusal on the non-streaming chat route', () => {
   const LH = src('electron/LLMHelper.ts');
-  test('the direct Claude, Sidrune and AgentRouter routes fall through to the fallback chain', () => {
+  test('the direct Claude and AgentRouter routes fall through to the fallback chain', () => {
     assert.match(LH, /const answered = await unlessClaudeStopped\(\(\) => this\.generateWithClaude\(cloudUserContent, claudeSystemPrompt, cloudImagePaths\)\);/);
-    assert.match(LH, /const answered = await unlessClaudeStopped\(\(\) => this\.generateWithFluxion\(/);
     assert.match(LH, /const answered = await unlessClaudeStopped\(\(\) => this\.generateWithAgentRouter\(cloudUserContent, arSystem/);
     assert.doesNotMatch(LH, /return await this\.generateWithClaude\(cloudUserContent, claudeSystemPrompt, cloudImagePaths\);/);
     assert.match(LH, /if \(!e\?\.claudeStopReason\) throw e;/);

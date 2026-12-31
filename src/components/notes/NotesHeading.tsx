@@ -60,11 +60,10 @@ export const NotesHeading: React.FC<{
     preview?: boolean;
 }> = ({
     info, fallbackTitle, live, showChip, editingTitle, titleDraft, setTitleDraft, onStartTitle, titleFocusBlocked, onCommitTitle, onCancelTitle,
-    attendeeDraft, setAttendeeDraft, onEngageAttendee, onAddAttendee, onRemoveAttendee, onLinkEvent,
+    attendeeDraft, setAttendeeDraft, onEngageAttendee, onAddAttendee, onRemoveAttendee, onLinkEvent: _onLinkEvent,
     hookField, preview,
 }) => {
     const [open, setOpen] = useState<'event' | null>(null);
-    const [candidates, setCandidates] = useState<Candidate[] | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const title = info.title ?? fallbackTitle;
 
@@ -73,17 +72,11 @@ export const NotesHeading: React.FC<{
         const close = (e: MouseEvent) => {
             if (!rootRef.current?.contains(e.target as Node)) {
                 setOpen(null);
-                setCandidates(null);
             }
         };
         document.addEventListener('mousedown', close, true);
         return () => document.removeEventListener('mousedown', close, true);
     }, [open]);
-
-    const loadCandidates = () => {
-        setCandidates([]);
-        window.electronAPI?.liveNotesCalendarCandidates?.().then((list) => setCandidates(Array.isArray(list) ? list : [])).catch(() => setCandidates([]));
-    };
 
     const groups = groupAttendees(info.attendees, info.selfEmail);
     const range = eventTimeRange(info.event?.startTime, info.event?.endTime);
@@ -134,7 +127,7 @@ export const NotesHeading: React.FC<{
                         aria-haspopup="dialog"
                         aria-expanded={open === 'event'}
                         title="Event details"
-                        onClick={() => { setOpen((o) => (o === 'event' ? null : 'event')); setCandidates(null); }}
+                        onClick={() => { setOpen((o) => (o === 'event' ? null : 'event')); }}
                         className="np-chip np-outline h-7 rounded-full pl-[13px] pr-[11px] inline-flex items-center text-[13px] font-[430] tracking-[0.01em]"
                         style={ink('--np-ink-secondary')}
                     >
@@ -220,43 +213,7 @@ export const NotesHeading: React.FC<{
                                     </div>
                                 </>
                             ) : (
-                                <p className="p-3 text-[13px] leading-snug" style={ink('--np-ink-secondary')}>This meeting isn&rsquo;t linked to a calendar event.</p>
-                            )}
-
-                            {live && (
-                                <div className="p-1" style={{ borderTop: '0.5px solid var(--np-ring)' }}>
-                                    {candidates === null ? (
-                                        <>
-                                            <button type="button" onClick={loadCandidates} className={row} style={ink('--np-ink')}>
-                                                <CalendarDays className="w-4 h-4" strokeWidth={1.75} style={ink('--np-ink-secondary')} />
-                                                {info.event ? 'Link a different event' : 'Link an event'}
-                                            </button>
-                                            {info.event && (
-                                                <button type="button" onClick={() => { onLinkEvent(null); setOpen(null); }} className={row} style={ink('--np-ink')}>
-                                                    <X className="w-4 h-4" strokeWidth={1.75} style={ink('--np-ink-secondary')} /> Unlink
-                                                </button>
-                                            )}
-                                        </>
-                                    ) : candidates.length === 0 ? (
-                                        <p className="px-2 py-2 text-[12px]" style={ink('--np-ink-tertiary')}>No events around now in your calendar.</p>
-                                    ) : (
-                                        candidates.map((c) => (
-                                            <button
-                                                key={c.id}
-                                                type="button"
-                                                onClick={() => { onLinkEvent(c.id); setOpen(null); setCandidates(null); }}
-                                                className="w-full text-left flex items-start gap-2.5 px-2 py-1.5 rounded-lg transition-colors np-wash"
-                                                style={c.id === info.event?.id ? { background: 'var(--np-wash)' } : undefined}
-                                            >
-                                                <span className="mt-[3px] w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: 'var(--np-event)' }} />
-                                                <span className="min-w-0">
-                                                    <span className="block text-[13px] truncate" style={ink('--np-ink')}>{c.title || 'Untitled event'}</span>
-                                                    <span className="block text-[12px]" style={ink('--np-ink-secondary')}>{eventTimeRange(c.startTime, c.endTime)}{c.people > 0 ? ` · ${c.people} ${c.people === 1 ? 'person' : 'people'}` : ''}</span>
-                                                </span>
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
+                                <p className="p-3 text-[13px] leading-snug" style={ink('--np-ink-secondary')}>No event details for this meeting.</p>
                             )}
                         </NpPop>
                 </div>

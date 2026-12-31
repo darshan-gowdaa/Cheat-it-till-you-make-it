@@ -20,7 +20,7 @@ function bareHelper(model) {
     currentModelId: model, useOllama: false, customProvider: null, activeCurlProvider: null, nativelyKey: null,
     deepseekClient: null, deepseekPermanentlyDead: false, rateLimiters: {},
     _groqClient: null, _openrouterClient: null, _nvidiaNimClient: null, _litellmClient: null, _ninerouterClient: null,
-    opencodeApiKey: null, fluxionApiKey: null,
+    opencodeApiKey: null,
   });
   h.assertOutboundScopes = () => {}; h.isCodexAvailable = () => false; h.isProviderDisabled = () => false;
   h.delay = async () => {}; h.hasAgentRouterCredential = () => false;
@@ -32,7 +32,6 @@ const ONLY = [
   ['NVIDIA NIM', 'nvidia_nim/meta/llama-4', (h, calls) => { h._nvidiaNimClient = {}; h.generateWithNvidiaNim = async (u, s) => { calls.push([u, s]); return 'nim'; }; }, 'nim'],
   ['LiteLLM', 'litellm/my-model', (h, calls) => { h._litellmClient = {}; h.generateWithLiteLLM = async (u, s) => { calls.push([u, s]); return 'lite'; }; }, 'lite'],
   ['9Router', 'ninerouter/cc/claude', (h, calls) => { h._ninerouterClient = {}; h.generateWithNinerouter = async (u, s) => { calls.push([u, s]); return 'nine'; }; }, 'nine'],
-  ['Sidrune', 'fluxion/claude-opus-5', (h, calls) => { h.hasFluxionCredential = () => true; h.generateWithFluxion = async (u, s) => { calls.push([u, s]); return 'flux'; }; }, 'flux'],
   ['OpenCode', 'opencode/claude-sonnet-5-5', (h, calls) => { h.hasOpencodeCredential = () => true; h.generateWithOpencode = async (u, s) => { calls.push([u, s]); return 'oc'; }; }, 'oc'],
   ['Groq', 'llama-3.3-70b-versatile', (h, calls) => { h._groqClient = {}; h.generateWithGroq = async (u, m) => { calls.push([u, m]); return 'groq'; }; }, 'groq'],
 ];

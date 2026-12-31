@@ -26,7 +26,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(join(HERE, p), 'utf8');
 
 const SETTINGS_OVERLAY = read('../../SettingsOverlay.tsx');
-const PHONE_MIRROR = read('../PhoneMirrorSettings.tsx');
 const SETTINGS_POPUP = read('../../SettingsPopup.tsx');
 const PROFILE_INTELLIGENCE = read('../../ProfileIntelligenceSettings.tsx');
 const LAUNCHER = read('../../Launcher.tsx');
@@ -72,7 +71,6 @@ describe('useToggleInit is scoped per switch', () => {
     test('no file spreads one init flag across multiple switches', () => {
         for (const [name, src] of [
             ['SettingsOverlay.tsx', SETTINGS_OVERLAY],
-            ['PhoneMirrorSettings.tsx', PHONE_MIRROR],
             ['SettingsPopup.tsx', SETTINGS_POPUP],
             // PI holds a top-level hook because it renders exactly ONE switch.
             // Listed so that adding a second switch there trips this check
@@ -172,7 +170,6 @@ describe('useToggleInit is scoped per switch', () => {
         // silently never animates.
         for (const [name, src] of [
             ['SettingsToggle.tsx', SETTINGS_TOGGLE],
-            ['PhoneMirrorSettings.tsx', PHONE_MIRROR],
             ['SettingsPopup.tsx', SETTINGS_POPUP],
         ]) {
             const clean = stripComments(src);

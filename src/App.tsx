@@ -58,7 +58,6 @@ import { GenieModal } from "./components/ui/GenieModal"
 import { GENIE_CLOSE_MS } from "./components/onboarding/useGenieCard"
 import { ProfileIntelligenceSettings } from "./components/ProfileIntelligenceSettings"
 import { useResolvedTheme } from "./hooks/useResolvedTheme"
-import { useLauncherCover } from './hooks/useLauncherCover'
 import { useAnalyticsSession } from "./hooks/useAnalyticsSession"
 import { useDiagramRenderHost } from "./lib/diagram/diagramRuntime"
 import { WelcomeFlow } from "./components/onboarding/WelcomeFlow"
@@ -382,19 +381,6 @@ const App: React.FC = () => {
     const off = window.electronAPI?.onLauncherOpenMeeting?.((id) => { if (id) openLauncherMeeting(id); });
     return () => { off?.(); };
   }, [openLauncherMeeting]);
-  // The calendar reminder's "Running late" (main sends it to the launcher
-  // only): received here, where it is always mounted, so it lands even with a
-  // meeting's page or Settings open. The Launcher goes back to its list and
-  // opens the draft (assist/AssistToday.tsx).
-  useEffect(() => {
-    const off = window.electronAPI?.onAssistReminderDraft?.((req) => {
-      if (!req?.event?.id) return;
-      setIsSettingsOpen(false);
-      setLauncherRequest({ kind: 'reminder-draft', event: req.event, draftKind: req.kind ?? 'running_late', seq: Date.now() });
-    });
-    return () => { off?.(); };
-  }, []);
-
   const openModesExclusive = useCallback(() => {
     if (!activeManagerPanel) rememberManagerOpener();
     if (activeManagerPanel === 'profile') setManagerPanelDirection('backward');
@@ -508,7 +494,6 @@ const App: React.FC = () => {
   );
 
   const isManagerOpen = activeManagerPanel !== null;
-  const managerCoversLauncher = useLauncherCover('manager', isManagerOpen);
   const managerContentVariants = {
     initial: reduceManagerMotion ? { opacity: 0 } : { opacity: 0, x: 10 },
     animate: reduceManagerMotion
@@ -574,12 +559,11 @@ const App: React.FC = () => {
     let refreshSeq = 0;
     const refresh = async () => {
       const mine = ++refreshSeq;
-      const [creds, licence, profile, trialLocal, extension, lastCheckout, funnelEnabled] = await Promise.all([
+      const [creds, licence, profile, trialLocal, lastCheckout, funnelEnabled] = await Promise.all([
         api?.getStoredCredentials?.().catch(() => undefined),
         api?.licenseGetDetails?.().catch(() => undefined),
         api?.profileGetStatus?.().catch(() => undefined),
         api?.getLocalTrial?.().catch(() => undefined),
-        api?.phoneMirrorGetInfo?.().catch(() => undefined),
         // An older preload has no such call, and a failed read proves nothing: either way left out.
         api?.funnelLastCheckout?.().catch(() => undefined),
         api?.funnelEnabled?.().catch(() => undefined),
@@ -590,7 +574,7 @@ const App: React.FC = () => {
       const usage = creds?.hasNativelyKey ? await api?.getNativelyUsage?.().catch(() => undefined) : undefined;
       if (disposed || mine !== refreshSeq) return;
       setOrchestratorUserState({
-        ...cardInputsFromSources({ creds, licence, profile, trialLocal, extension, usage, lastCheckout, funnelEnabled }),
+        ...cardInputsFromSources({ creds, licence, profile, trialLocal, extension: undefined, usage, lastCheckout, funnelEnabled }),
         adsAvailable: PREMIUM_ADS_AVAILABLE,
         premiumInBuild: PREMIUM_IN_BUILD,
         holidaySaleAvailable: HOLIDAY_SALE_AVAILABLE,
@@ -620,7 +604,6 @@ const App: React.FC = () => {
       // Trial start, end and expiry all broadcast credentials-changed too
       // (syncNativelyModelRuntime), so they need no subscription of their own.
       api?.onLicenseStatusChanged?.(() => { void refresh(); }),
-      api?.onPhoneMirrorStatus?.(() => { void refresh(); }),
       api?.onAutoAnswerOfferChanged?.(() => { void refresh(); }),
     ];
     // Quota climbs during the day: re-read on focus, at most every 5 minutes,
@@ -1032,7 +1015,7 @@ const App: React.FC = () => {
             }
             setOrchestratorUserState({
               permissionsNeedAttention: startupPermissionsAttention(p, record, Date.now()),
-              extensionSupported: true, // updated by phoneMirrorGetInfo below
+              extensionSupported: false,
             });
           })
           .catch(() => {});
@@ -1041,15 +1024,6 @@ const App: React.FC = () => {
       // Donation status (support toaster gate)
       window.electronAPI?.getDonationStatus?.()
         .then(s => setOrchestratorUserState({ donationShouldShow: s?.shouldShow ?? false }))
-        .catch(() => {});
-
-      // Extension connection state
-      window.electronAPI?.phoneMirrorGetInfo?.()
-        .then(info => setOrchestratorUserState({
-          extensionConnected: info?.extensionConnected ?? false,
-          extensionSupported: true,
-          isV2_8_OrNewer: true, // min version handled inside the stage skipWhen
-        }))
         .catch(() => {});
     }
 
@@ -1195,12 +1169,7 @@ const App: React.FC = () => {
     }
   };
 
-  // `calendar`: a start asked for from a calendar event (Settings › Calendar's
-  // Start Natively), so the session is linked to that event from the first
-  // second rather than matched by time. Guarded because a click handler could
-  // hand this an event object.
-  const handleStartMeeting = async (calendar?: { title: string; calendarEventId: string }) => {
-    const linked = calendar && typeof calendar === 'object' && typeof calendar.calendarEventId === 'string' ? calendar : undefined;
+  const handleStartMeeting = async () => {
     try {
       // The saved microphone and speaker, as Resume asks for them too
       // (lib/startMeetingRequest.ts: drops Natively's own tap aggregate saved
@@ -1211,7 +1180,6 @@ const App: React.FC = () => {
       const result = await window.electronAPI.startMeeting({
         audio: { inputDeviceId, outputDeviceId },
         doNotPersist: meetingRetention === 'never',
-        ...(linked ? { title: linked.title, calendarEventId: linked.calendarEventId, source: 'calendar' } : {}),
       });
       if (result.success) {
         analytics.trackMeetingStarted();
@@ -1247,35 +1215,23 @@ const App: React.FC = () => {
     }
   };
 
-  // Settings › Calendar's "Start Natively" on a meeting: close Settings and
-  // start through the same path as the Launcher's button (saved devices,
-  // retention, the mic-permission recovery), linked to that event. Settings
-  // lives in this renderer, so a DOM event carries it; a running meeting is
-  // left alone, as the Launcher's button does.
+  // Start detected calls through the same path as the Launcher's button.
   const startMeetingRef = useRef(handleStartMeeting);
   startMeetingRef.current = handleStartMeeting;
-  // A notification's Start (a detected call, the calendar reminder) arrives from
-  // main the same way and takes the same path; it may name no event.
+  // A notification's Start arrives from main.
   useEffect(() => {
-    const start = async (req: { title?: string; calendarEventId?: string }, from: string) => {
+    const start = async (from: string) => {
       if (await window.electronAPI?.getMeetingActive?.().catch(() => false)) return;
       setIsSettingsOpen(false);
       // What the Launcher's button does before it starts one (Launcher.tsx CTA).
       emitOrchestratorEvent({ type: 'turn:done', surface: 'meeting' });
-      void startMeetingRef.current(typeof req.calendarEventId === 'string' ? { title: String(req.title || ''), calendarEventId: req.calendarEventId } : undefined);
+      void startMeetingRef.current();
       analytics.trackCommandExecuted(from);
     };
-    const onStartForEvent = (e: Event) => {
-      const detail = (e as CustomEvent<{ title?: string; calendarEventId?: string }>).detail;
-      if (!detail || typeof detail.calendarEventId !== 'string') return;
-      void start(detail, 'start_natively_from_calendar');
-    };
-    window.addEventListener('natively:start-meeting-for-event', onStartForEvent);
-    const offRequest = window.electronAPI?.onMeetingStartRequest?.((req) => {
-      void start(req, req.via === 'reminder' ? 'start_natively_from_reminder' : 'start_natively_from_detection');
+    const offRequest = window.electronAPI?.onMeetingStartRequest?.(() => {
+      void start('start_natively_from_detection');
     });
     return () => {
-      window.removeEventListener('natively:start-meeting-for-event', onStartForEvent);
       offRequest?.();
     };
   }, []);
@@ -1433,7 +1389,7 @@ const App: React.FC = () => {
                 openingView={(activeManagerPanel ?? lastManagerPanelRef.current) === 'profile' ? 'identity' : undefined}
                 closeInstantly={isSettingsOpen}
                 onBackdropClick={closeManagerPanel}
-                onOpened={() => { managerCoversLauncher(); managerDialogRef.current?.focus(); }}
+                onOpened={() => managerDialogRef.current?.focus()}
                 backdropClassName={isLight ? 'bg-black/[0.06]' : 'bg-black/60'}
                 wrapClassName="w-[820px] h-[600px] max-w-[95vw] max-h-[90vh]"
                 cardRef={managerDialogRef}
@@ -1501,8 +1457,7 @@ const App: React.FC = () => {
         {!isolateGlobalSurfaces && <NativelyQuotaBanner />}
         {/* A call was detected: Start / Not now, and the countdown when Start automatically is on. */}
         {!isolateGlobalSurfaces && (isLauncherWindow || isDefault) && <MeetingOfferToast />}
-        {/* The running trial's clock and its two allowances, on Home only. */}
-        {!isolateGlobalSurfaces && (isLauncherWindow || isDefault) && <TrialMeterToaster trial={activeTrial} ready={isAppReady && !showTrialExpiredModal} onSeePlans={() => openSettingsExclusive('plans')} />}
+        {/* Local edition: no trial meter toaster. */}
 
         {/* Orchestrated onboarding toasters (single-slot, controlled by OnboardingOrchestrator) */}
         {/* Not under the first-launch welcome: its cards follow Get started. */}

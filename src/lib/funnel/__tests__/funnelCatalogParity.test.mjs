@@ -238,12 +238,12 @@ test('the identity headers the app sends are the ones the server reads', { skip 
   assert.deepEqual(asked, []);
 });
 
-test('every feature the analytics service can report is a feature the catalogue allows', async () => {
+test('the local analytics service reports no features and the removed calendar feature is absent', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/lib/analytics/analytics.service.ts'), 'utf8');
   const allowed = client.FUNNEL_CATALOG.feature_used.feature;
-  const union = src.match(/type FunnelFeature =([\s\S]*?);/)[1].match(/'([a-z_]+)'/g).map((q) => q.slice(1, -1));
-  assert.deepEqual([...union].sort(), [...allowed].sort(), 'FunnelFeature in analytics.service.ts and feature_used.feature in the catalogue must list the same features');
-  for (const f of src.matchAll(/reportFeatureUsed\('([a-z_]+)'\)/g)) assert.ok(allowed.includes(f[1]), `${f[1]} is reported but not in the catalogue`);
+  assert.doesNotMatch(src, /reportFeatureUsed\(|trackCalendarConnected/);
+  assert.ok(!allowed.includes('calendar_connect'));
+  assert.match(src, /class NoopAnalyticsService/);
 });
 
 // ── Registration: the puzzle, the challenge, the token ───────────────────────

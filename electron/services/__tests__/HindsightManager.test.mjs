@@ -263,6 +263,21 @@ describe('HindsightManager.autoStartCommand (zero-config default)', () => {
     assert.equal(HindsightManager.getInstance().autoStartCommand(), null);
   });
 
+  test('Windows native launcher accepts a direct executable and forwards the configured provider', () => {
+    const manager = HindsightManager.getInstance();
+    assert.deepEqual(manager.parseCommandToArgv('hindsight-api --host 127.0.0.1'), ['hindsight-api', '--host', '127.0.0.1']);
+    const env = { GEMINI_API_KEY: 'test-key' };
+    manager.configureNativeServerEnv(env);
+    assert.equal(env.HINDSIGHT_API_LLM_PROVIDER, 'gemini');
+    assert.equal(env.HINDSIGHT_API_LLM_API_KEY, 'test-key');
+    const explicit = { GEMINI_API_KEY: 'other-key', HINDSIGHT_API_LLM_PROVIDER: 'openai', HINDSIGHT_API_LLM_API_KEY: 'explicit-key' };
+    manager.configureNativeServerEnv(explicit);
+    assert.equal(explicit.HINDSIGHT_API_LLM_API_KEY, 'explicit-key');
+    const gateway = { OPENAI_API_KEY: 'gateway-key', OPENAI_API_BASE: 'http://127.0.0.1:4000' };
+    manager.configureNativeServerEnv(gateway);
+    assert.equal(gateway.HINDSIGHT_API_LLM_BASE_URL, gateway.OPENAI_API_BASE);
+  });
+
   test('locateLauncherScript returns null + no default when the script is absent (packaged-build degrade)', async () => {
     const os = await import('node:os');
     const fs = await import('node:fs');

@@ -704,9 +704,12 @@ export class LocalWhisperSTT extends EventEmitter {
         this.isActive = true;
         this.vad = new VadProcessor();
         this.spawnsInFlight++;
-        this.spawnWorker().finally(() => {
+        const spawn = this.spawnWorker();
+        const generation = this.spawnGeneration;
+        spawn.finally(() => {
             this.spawnsInFlight = Math.max(0, this.spawnsInFlight - 1);
         }).catch((err) => {
+            if (generation !== this.spawnGeneration || !this.isActive) return;
             // Gate refusal or worker spawn failure (e.g. insufficient memory for
             // the ONNX session). There is NO retry path, so we must NOT leave a
             // live streaming loop + VAD churning with worker=null — that silently

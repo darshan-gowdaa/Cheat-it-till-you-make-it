@@ -1406,16 +1406,32 @@ export class WindowHelper {
       // surface. Skipped on macOS — re-asserting setAlwaysOnTop there triggers
       // [NSApp activate], which steals focus from the underlying app. See #130.
       if (process.platform === 'win32') {
-        this.overlayWindow.on('blur', () => {
-          if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return;
-          if (!this.overlayWindow.isVisible()) return;
-          this.overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+        const overlay = this.overlayWindow;
+        const reassertTopmost = () => {
+          if (overlay.isDestroyed() || !overlay.isVisible()) return;
+          overlay.setAlwaysOnTop(true, 'screen-saver');
           this.raiseOverlayAuxWindows();
-        });
-        // Without the no-activate policy (no stealth hook) a click or focus()
-        // activates the overlay, and Windows brings an activated window to the
-        // front of its band, over the pill and toggle.
+        };
+        this.overlayWindow.on('blur', reassertTopmost);
+        // Without the no-activate policy, activation raises the overlay over
+        // its pill and toggle.
         this.overlayWindow.on('focus', () => this.raiseOverlayAuxWindows());
+        // A never-focused window cannot receive blur. Recover its requested
+        // topmost state periodically while shown, without activating it.
+        let topmostTimer: NodeJS.Timeout | null = null;
+        const stopTopmostTimer = () => {
+          if (topmostTimer) clearInterval(topmostTimer);
+          topmostTimer = null;
+        };
+        overlay.on('show', () => {
+          stopTopmostTimer();
+          if (isNoActivateManaged(overlay)) {
+            topmostTimer = setInterval(reassertTopmost, 3000);
+            topmostTimer.unref();
+          }
+        });
+        overlay.on('hide', stopTopmostTimer);
+        overlay.on('closed', stopTopmostTimer);
       }
 
       this.overlayWindow.on('close', (e) => {

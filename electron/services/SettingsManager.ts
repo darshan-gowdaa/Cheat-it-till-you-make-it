@@ -12,9 +12,6 @@ export interface AppSettings {
     /** What going without Pro switched off or the trial's end removed, until
      *  the overlay banner is closed or Pro is back (services/proStandDownNotice). */
     proStandDownNotice?: import('./proStandDownNotice').ProStandDownNotice | null;
-    /** The Calendar account name whose full-name mentions in saved notes were carried
-     *  to the first name (calendarNameMigration); set once per name. */
-    calendarFirstNameMigratedFor?: string;
     /** Saved notes were cleaned of models' "empty" placeholders (GitHub #662,
      *  placeholderNotesMigration); set once. */
     placeholderNotesCleaned?: boolean;
@@ -94,9 +91,6 @@ export interface AppSettings {
     // meetings): a detected call starts Natively after a 10 s countdown on the
     // "meeting detected" offer unless Not now is pressed. Unset = off.
     meetingAutoStartEnabled?: boolean;
-    // Calendar reminder lead time in minutes (2026-10-15, Settings › Calendar):
-    // 1, 2 or 5. Unset = 2, the reminder's time before it was configurable.
-    calendarReminderMinutes?: number;
     // End meetings automatically when the call ends (2026-10-15,
     // services/meeting/MeetingEndDetector.ts): the call's app lets go of the
     // microphone, its browser tab closes, or nothing is said for

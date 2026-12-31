@@ -52,7 +52,7 @@ const WAITED_FOR_OWN_KEY = /\/(chat\/completions|responses|messages|embeddings)$
 /** Every provider the app has an address for. A server the user entered (LiteLLM, a company's gateway) is not one of them. */
 export const OWN_KEY_ORIGINS: readonly string[] = [
   'https://api.openai.com', 'https://api.anthropic.com', 'https://generativelanguage.googleapis.com', 'https://api.groq.com',
-  'https://api.deepseek.com', 'https://openrouter.ai', 'https://fluxionai.world', 'https://integrate.api.nvidia.com',
+  'https://api.deepseek.com', 'https://openrouter.ai', 'https://integrate.api.nvidia.com',
   'https://agentrouter.org', 'https://opencode.ai',
 ];
 

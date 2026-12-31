@@ -94,6 +94,24 @@ describe('a live meeting plans the transcript for personal and follow-up questio
     }
   });
 
+  test('typed coding questions the keyword list missed use the routed verdict', () => {
+    const questions = [
+      'Write a BFS shortest-path function for an unweighted graph in Python.',
+      'Given a binary tree, return its level order traversal.',
+      'Write code in Python to count the uppercase letters in a string.',
+    ];
+    for (const q of questions) {
+      const d = decide({
+        requestId: 'r711', requestSequence: 1, surface: 'manual-chat', modeId: 'technical-interview',
+        scope: { userId: 'local', sessionId: 'sess-mm' }, sessionId: 'sess-mm',
+        manualQuestion: q, routedCodingTask: true, inLiveMeeting: true,
+      });
+      assert.ok(d.questionTypes.includes('CODING_TASK'), JSON.stringify(d));
+      assert.ok(!d.claimRequirements.some(c => c.claimType === 'MEETING_STATEMENT'), JSON.stringify(d.claimRequirements));
+      assert.equal(d.retrievalPlan.path, 'FAST', JSON.stringify(d.retrievalPlan));
+    }
+  });
+
   test('a coding task in a live meeting is still not a transcript lookup', () => {
     // It may READ the meeting as context (the problem's constraints are often
     // spoken minutes earlier) but is never graded as a transcript lookup.

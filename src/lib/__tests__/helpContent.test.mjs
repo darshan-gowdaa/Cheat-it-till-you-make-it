@@ -138,29 +138,26 @@ describe('platform facts', () => {
   });
 
   test('Windows never gets a recording with something macOS-only in it', () => {
-    // ⌘ keycaps (overlay, Companion's extension row), Apple Speech, macOS disguise
+    // ⌘ keycaps (overlay), Apple Speech, macOS disguise
     // names, the Screen Recording permission, Retrieval's "this Mac" cards, and
-    // the follow-up send menu naming the Mac's Mail app, and Calendar's Apple
-    // Calendar row (Windows has no such source).
-    const macOnly = ['answer', 'autoanswer', 'overlay', 'permissions', 'speech', 'retrieval', 'stealth', 'sync', 'followup', 'calendar'];
+    // the follow-up send menu naming the Mac's Mail app.
+    const macOnly = ['answer', 'autoanswer', 'overlay', 'permissions', 'speech', 'retrieval', 'stealth', 'followup'];
     for (const id of macOnly) assert.equal(win.clips[id], false, id);
     // Nothing platform-specific in these.
-    const both = ['model', 'verify', 'phone', 'modes', 'profile', 'notes', 'search', 'buttons', 'notepad', 'share', 'mcp'];
+    const both = ['model', 'verify', 'modes', 'profile', 'notes', 'search', 'buttons', 'notepad', 'share', 'mcp'];
     for (const id of both) assert.equal(win.clips[id], true, id);
     // Every clip is in exactly one of the two lists, so a new one has to be decided.
     assert.deepEqual([...macOnly, ...both].sort(), [...HELP_CLIP_IDS].sort());
   });
 
-  test('meeting detection states the older-macOS condition, and nothing it cannot back on Windows', () => {
-    assert.match(mac.meetingDetection, /macOS 13 and earlier/);
+  test('help has no calendar meeting-detection copy', () => {
+    assert.equal(mac.meetingDetection, null);
     assert.equal(win.meetingDetection, null);
   });
 
-  test("the meeting app's microphone and Apple Calendar are offered on macOS only", () => {
+  test("the meeting app's microphone is offered on macOS only", () => {
     assert.equal(mac.followMeetingMic, true);
     assert.equal(win.followMeetingMic, false);
-    assert.equal(mac.appleCalendar, true);
-    assert.equal(win.appleCalendar, false);
   });
 
   test('reading the call app needs Accessibility on macOS only', () => {

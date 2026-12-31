@@ -4,7 +4,6 @@ export const NativelyWordmark: React.FC<{
   height?: number;
   className?: string;
   style?: React.CSSProperties;
-  starDot?: string;
 }> = ({ height = 22, className = '', style }) => (
   <span
     className={`font-bold tracking-tight select-none whitespace-nowrap ${className}`}

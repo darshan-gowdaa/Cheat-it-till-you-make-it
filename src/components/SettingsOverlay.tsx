@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } from 'react';
 import { LANG_NATIVE_NAMES, useLanguage, useT } from '../i18n';
 import { AutoAnswerAccessDialog, AutoAnswerModelCard, AutoAnswerStopSharingDialog } from '../premium';
-import { CalendarSettings } from './settings/CalendarSettings';
 import { ConnectionsSettings } from './settings/ConnectionsSettings';
 import packageJson from '../../package.json';
 import {
     X, Mic, Speaker, Monitor, Keyboard, User, LifeBuoy, LogOut, Upload,
     ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
     Camera, RotateCcw, Eye, Layout, MessageSquare, Crop,
-    ChevronDown, ChevronUp, Check, BadgeCheck, Power, Palette, Calendar, Ghost, Sun, Moon, RefreshCw, Info, Globe, TreePine, FlaskConical, Terminal, Download, Settings, Activity, ExternalLink, Trash2,
+    ChevronDown, ChevronUp, Check, BadgeCheck, Power, Palette, Ghost, Sun, Moon, RefreshCw, Info, Globe, FlaskConical, Terminal, Download, Settings, Activity, ExternalLink, Trash2,
     Sparkles, Pencil, Briefcase, Building2, Search, MapPin, CheckCircle, HelpCircle, Zap, SlidersHorizontal, PointerOff,
     Star, AlertCircle, Gift, Smartphone, Cpu, Shield, Code2, Boxes, Languages, Volume2, KeyRound, Loader2, CornerDownRight, PanelBottomClose, PanelBottomDashed, Maximize2, TriangleAlert, MicOff,
     Plug, AppWindow, HardDriveDownload, Share2
@@ -24,7 +23,6 @@ import { SpeechDictionarySettings } from './settings/SpeechDictionarySettings';
 import { RoomSpeakersSettings } from './settings/RoomSpeakersSettings';
 import { FollowMicDeviceSettings } from './settings/FollowMicDeviceSettings';
 import { PlansSettings } from './settings/PlansSettings';
-import { PhoneMirrorSettings } from './settings/PhoneMirrorSettings';
 import { RetrievalSettings } from './settings/RetrievalSettings';
 import { IntelligenceSettings } from './settings/IntelligenceSettings';
 import { OverlaySettings } from './settings/OverlaySettings';
@@ -37,8 +35,6 @@ import { macRunsAppleSpeech } from '../lib/audio/appleSpeechSupport';
 import { playTestSound } from '../lib/audio/testSound';
 import { SettingsToggle } from './settings/SettingsToggle';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
-import { useXmasTheme } from '../hooks/useXmasTheme';
-import { useLauncherCover } from '../hooks/useLauncherCover';
 import {
     clampOverlayOpacity,
     getOverlayAppearance,
@@ -471,9 +467,7 @@ const SETTINGS_NAV_ORDER = [
     'retrieval',
     'audio',
     'overlay',
-    'calendar',
     'keybinds',
-    'phone-mirror',
     'connections',
     'intelligence',
     'help',
@@ -814,7 +808,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     // same as the main-process default.
     const [hideDockIcon, setHideDockIcon] = useState(false);
     const [themeMode, setThemeMode] = useState<'system' | 'light' | 'dark'>('system');
-    const xmas = useXmasTheme();
     const [isThemeDropdownOpen, setIsThemeDropdownOpen] = useState(false);
     const [isAiLangDropdownOpen, setIsAiLangDropdownOpen] = useState(false);
     const [updateStatus, setUpdateStatus] = useState<'idle' | 'checking' | 'available' | 'uptodate' | 'error'>('idle');
@@ -1020,7 +1013,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     // Active STT provider — declared here (not with the rest of the STT
     // settings below) because the local-model language-capability effect and
     // memo that follow depend on it.
-    const [sttProvider, setSttProvider] = useState<'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'natively' | 'local-whisper' | 'apple-speech'>('none');
+    const [sttProvider, setSttProvider] = useState<'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'natively' | 'local-whisper' | 'apple-speech'>('local-whisper');
 
     // Declared here for the same reason sttProvider is: the NVIDIA
     // language-capability memo below reads it, and which languages that model
@@ -1097,7 +1090,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
     // Live preview state — true while the user is holding down the slider
     const [isPreviewingOpacity, setIsPreviewingOpacity] = useState(false);
-    const coversLauncher = useLauncherCover('settings', isOpen, isPreviewingOpacity);
     const [previewOverlayOpacity, setPreviewOverlayOpacity] = useState(overlayOpacity);
 
     // Ref to hold the latest opacity value without triggering renders during drag
@@ -1798,7 +1790,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                 // @ts-ignore
                 const creds = await window.electronAPI?.getStoredCredentials?.();
                 if (creds) {
-                    setSttProvider((creds.sttProvider || 'none') as any);
+                    setSttProvider(((creds.sttProvider && creds.sttProvider !== 'none') ? creds.sttProvider : 'local-whisper') as any);
                     if (creds.groqSttModel) setGroqSttModel(creds.groqSttModel);
                     setGoogleServiceAccountPath(creds.googleServiceAccountPath);
                     setHasStoredSttGroqKey(creds.hasSttGroqKey);
@@ -1840,7 +1832,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                 // Re-fetch credentials silently — purely additive, no state reset
                 window.electronAPI?.getStoredCredentials?.().then((creds: any) => {
                     if (!creds) return;
-                    setSttProvider(creds.sttProvider || 'none');
+                    setSttProvider((creds.sttProvider && creds.sttProvider !== 'none') ? creds.sttProvider : 'local-whisper');
                     if (creds.groqSttModel) setGroqSttModel(creds.groqSttModel);
                     if (creds.nvidiaNimSttModel) setNvidiaNimSttModel(creds.nvidiaNimSttModel);
                     if (creds.sttModels) setSttModels((cur) => ({ ...cur, ...creds.sttModels }));
@@ -1871,7 +1863,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
             if (result?.success === false) {
                 // Show the one that is in use, and why it is not the picked one (2026-12-24).
                 const creds = await window.electronAPI?.getStoredCredentials?.();
-                setSttProvider(creds?.sttProvider ?? 'none');
+                setSttProvider((creds?.sttProvider && creds.sttProvider !== 'none') ? creds.sttProvider : 'local-whisper');
                 setSttTestStatus('error');
                 setSttTestError(result.message || result.error || '');
             }
@@ -2489,32 +2481,28 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                 freeBySharing={autoAnswerAccess?.basis === 'sharing'}
                 onOpenChange={(o: boolean) => { if (!o) setStopSharingOpen(false); }}
                 onStop={stopAutoAnswerSharing}
-                onUpgrade={() => { setStopSharingOpen(false); setActiveTab('plans'); }}
+                onUpgrade={() => { setStopSharingOpen(false); }}
             />
             <AutoAnswerAccessDialog
                 open={autoAnswerDialog !== null}
                 proOptIn={autoAnswerDialog === 'pro'}
                 busy={autoAnswerDialogBusy}
                 onOpenChange={(o: boolean) => { if (!o) setAutoAnswerDialog(null); }}
-                onUpgrade={() => { setAutoAnswerDialog(null); setActiveTab('plans'); }}
+                onUpgrade={() => { setAutoAnswerDialog(null); }}
                 intro={autoAnswerDialog === 'intro'}
                 sharingOn={autoAnswerAccess?.uploads === true}
                 onTurnOn={async () => {
                     setAutoAnswerDialogBusy(true);
                     let on = false;
-                    let lostAccess = false;
                     try {
                         const r = await window.electronAPI?.setAutoAnswerEnabled?.(true);
                         on = r?.success === true;
-                        // Access changed since Settings opened (trial ended, licence lapsed): the
-                        // share-or-upgrade card, as the switch does.
-                        lostAccess = r?.error === 'auto_answer_access_required';
                         if (!on) console.error('[Settings] Auto Answer not turned on:', r?.error ?? 'unavailable');
                     } catch (err) {
                         console.error('[Settings] Exception turning Auto Answer on:', err);
                     } finally {
                         setAutoAnswerDialogBusy(false);
-                        setAutoAnswerDialog(lostAccess ? 'free' : null);
+                        setAutoAnswerDialog(null);
                         refreshAutoAnswerAccess();
                     }
                     if (on) { setAutoAnswerEnabled(true); markAutoAnswerIntroSeen(); openAutoAnswerSection(); }
@@ -2547,7 +2535,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                 // effect after the card mounts, too late to pick its picture.
                 openingView={initialTab}
                 snapshotPaused={isPreviewingOpacity}
-                onOpened={coversLauncher}
                 closeInstantly={closeInstantly}
                 backdropId="settings-backdrop"
                 padding={32}
@@ -2632,25 +2619,11 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                         <AppWindow size={16} /> {t('Overlay')}
                                     </button>
                                     <button
-                                        onClick={() => setActiveTab('calendar')}
-                                        className={navItemClass(activeTab === 'calendar')}
-                                    >
-                                        {activeTab === 'calendar' && navActivePill}
-                                        <Calendar size={16} /> {t('Calendar')}
-                                    </button>
-                                    <button
                                         onClick={() => setActiveTab('keybinds')}
                                         className={navItemClass(activeTab === 'keybinds')}
                                     >
                                         {activeTab === 'keybinds' && navActivePill}
                                         <Keyboard size={16} /> {t('Keybinds')}
-                                    </button>
-                                    <button
-                                        onClick={() => setActiveTab('phone-mirror')}
-                                        className={navItemClass(activeTab === 'phone-mirror')}
-                                    >
-                                        {activeTab === 'phone-mirror' && navActivePill}
-                                        <Smartphone size={16} /> {t('Companion')}
                                     </button>
                                     <button
                                         onClick={() => setActiveTab('connections')}
@@ -2789,9 +2762,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                             <p className="text-xs text-text-secondary mt-0.5">
                                                                 <Presence kind="text" id={isUndetectable ? 'undetectable' : 'detectable'}>
                                                                     {isUndetectable ? t('Cheat it till you make it! is currently undetectable by screen-sharing.') : t('Cheat it till you make it! is currently detectable by screen-sharing.')}
-                                                                </Presence>{' '}
-                                                                {/* The underline fades in with the hover rather than snapping on. */}
-                                                                <button onClick={() => window.electronAPI?.openExternal?.('')} className="text-accent-primary underline decoration-transparent hover:decoration-current transition-colors duration-150 ease-out">{t('Supported apps here')}</button>
+                                                                </Presence>
                                                             </p>
                                                         </div>
                                                     </div>
@@ -2925,24 +2896,17 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                         </div>
                                                     </div>
                                                     <SettingsToggle
-                                                        checked={autoAnswerEnabled && autoAnswerAccess?.basis !== 'none'}
+                                                        checked={autoAnswerEnabled}
                                                         label={t('Auto Answer')}
                                                         onChange={async () => {
                                                             const previous = autoAnswerEnabled;
                                                             const newState = !previous;
-                                                            // Free and not sharing: ask first (share or upgrade), never flip.
-                                                            if (newState && autoAnswerAccess?.basis === 'none') { setAutoAnswerDialog('free'); return; }
                                                             // First turn-on: the conditions card, which turns it on itself.
                                                             if (newState && !autoAnswerIntroSeen()) { setAutoAnswerDialog('intro'); return; }
                                                             setAutoAnswerEnabled(newState); // Optimistic update
                                                             try {
                                                                 const result = await window.electronAPI?.setAutoAnswerEnabled?.(newState);
-                                                                if (result && !result.success && result.error === 'auto_answer_access_required') {
-                                                                    // Access changed since Settings opened (trial ended, licence lapsed).
-                                                                    setAutoAnswerEnabled(previous);
-                                                                    refreshAutoAnswerAccess();
-                                                                    setAutoAnswerDialog('free');
-                                                                } else if (result && !result.success) {
+                                                                if (result && !result.success) {
                                                                     // Rollback on explicit failure (settings store degraded)
                                                                     setAutoAnswerEnabled(previous);
                                                                     console.error('[Settings] Failed to set Auto Answer:', result.error);
@@ -3041,27 +3005,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                         </SettingsMenu>
                                                     </div>
                                                 </div>
-
-                                                {/* Christmas theme: the launcher's, and only while it runs (xmasTheme.mjs) */}
-                                                {xmas.inSeason && (
-                                                    <div className="flex items-center justify-between px-4 py-3">
-                                                        <div className="flex items-center gap-4">
-                                                            <div className="w-10 h-10 bg-bg-settings-tile rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
-                                                                <TreePine size={20} />
-                                                            </div>
-                                                            <div>
-                                                                <h3 className="settings-title text-text-primary">{t('Christmas theme')}</h3>
-                                                                <p className="text-xs text-text-secondary mt-0.5">{t('Snow, a tree and bells on the home screen until 6 January')}</p>
-                                                            </div>
-                                                        </div>
-                                                        <SettingsToggle
-                                                            checked={xmas.on}
-                                                            label={t('Christmas theme')}
-                                                            onChange={() => xmas.setOn(!xmas.on)}
-                                                            className={xmas.on ? 'bg-accent-primary border border-transparent' : 'bg-bg-toggle-switch border border-border-muted'}
-                                                        />
-                                                    </div>
-                                                )}
 
                                                 {/* Language */}
                                                 <div className="flex items-center justify-between px-4 py-3">
@@ -3929,6 +3872,16 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                                choose another); the mark is
                                                                Apple's because the model runs on this machine. */
                                                             ...(isMac && (appleSpeechRuns || sttProvider === 'apple-speech') ? [{ id: 'apple-speech', label: 'Apple Speech', badge: null, desc: t('On-device · macOS 26+'), color: 'green', icon: <BrandMark provider="apple" />, neutralTile: true }] : []),
+                                                            /* Label only — the `local-whisper` id stays as-is. It is the persisted
+                                                               sttProvider value and is matched across the main process, IPC and
+                                                               CredentialsManager, so renaming it would strand every existing user
+                                                               on a provider the app no longer recognises. */
+                                                            /* The host OS mark: these models run on THIS machine, so the platform is
+                                                               the identity. Apple on macOS; on Windows the Microsoft mark, because no
+                                                               Windows logo exists under a licence compatible with AGPL-3.0 (it is in
+                                                               neither lobehub nor simple-icons — see the README). `isMac` is the same
+                                                               platform source the rest of this panel uses. */
+                                                            { id: 'local-whisper', label: 'Local Models', badge: 'Recommended', desc: t('Privacy-first: runs 100% on your device'), color: 'green', icon: <BrandMark provider={isMac ? 'apple' : 'microsoft'} />, neutralTile: true },
                                                             { id: 'google', label: 'Google Cloud', badge: googleServiceAccountPath ? 'Saved' : null, desc: t('gRPC streaming via Service Account'), color: 'blue', icon: <BrandMark provider="google" />, neutralTile: true },
                                                             { id: 'groq', label: 'Groq Whisper', badge: hasStoredSttGroqKey ? 'Saved' : null, desc: t('Ultra-fast REST transcription'), color: 'orange', icon: <BrandMark provider="groq" />, neutralTile: true },
                                                             { id: 'nvidia_nim', label: 'Nvidia Nim', badge: hasStoredNvidiaNimKey ? 'Saved' : null, desc: t('Low-latency Nemotron / Parakeet streaming ASR'), color: 'green', icon: <BrandMark provider="nvidia_nim" />, neutralTile: true },
@@ -3942,16 +3895,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                                both themes — it is a brand colour pair, not a themed surface. */
                                                             { id: 'soniox', label: 'Soniox', badge: hasStoredSonioxKey ? 'Saved' : null, desc: t('60+ languages, multilingual, domain context'), color: 'cyan', icon: <BrandMonogram name="Soniox" />, tileClassName: 'bg-black text-white' },
                                                             { id: 'qwen', label: 'Qwen ASR', badge: hasStoredQwenAsrKey ? 'Saved' : null, desc: t('Real-time transcription via Alibaba Cloud (Beijing)'), color: 'blue', icon: <BrandMonogram name="Qwen" />, tileClassName: 'bg-indigo-600 text-white' },
-                                                            /* Label only — the `local-whisper` id stays as-is. It is the persisted
-                                                               sttProvider value and is matched across the main process, IPC and
-                                                               CredentialsManager, so renaming it would strand every existing user
-                                                               on a provider the app no longer recognises. */
-                                                            /* The host OS mark: these models run on THIS machine, so the platform is
-                                                               the identity. Apple on macOS; on Windows the Microsoft mark, because no
-                                                               Windows logo exists under a licence compatible with AGPL-3.0 (it is in
-                                                               neither lobehub nor simple-icons — see the README). `isMac` is the same
-                                                               platform source the rest of this panel uses. */
-                                                            { id: 'local-whisper', label: 'Local Models', badge: null, desc: t('Privacy-first: runs 100% on your device'), color: 'green', icon: <BrandMark provider={isMac ? 'apple' : 'microsoft'} />, neutralTile: true },
                                                         ]}
                                                     />
                                                 </div>
@@ -4851,13 +4794,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                 />
                             )}
 
-                            {activeTab === 'calendar' && <CalendarSettings />}
-
                             {activeTab === 'connections' && <ConnectionsSettings />}
-
-                            {activeTab === 'phone-mirror' && (
-                                <PhoneMirrorSettings />
-                            )}
 
                             {isRetrievalTab(activeTab) && (
                                 /* No `key`. Keying on activeTab would remount both panels
@@ -4880,17 +4817,13 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                 <IntelligenceSettings
                                     autoAnswerFocus={autoAnswerFocus}
                                     onAutoAnswerFocused={() => setAutoAnswerFocus(0)}
-                                    autoAnswer={autoAnswerAvailable && autoAnswerAccess && autoAnswerAccess.basis !== 'none' ? (
+                                    autoAnswer={autoAnswerAvailable && autoAnswerAccess ? (
                                         <>
                                             <AutoAnswerModelCard icon={<HardDriveDownload size={20} />} />
-                                            {/* Transcript sharing (autoAnswerAccess.ts): opt-in with Pro,
-                                                what keeps Auto Answer free for a free user. */}
                                             <SettingsRow
                                                 icon={<Share2 size={20} />}
                                                 title={t('Share transcripts to improve Auto Answer')}
-                                                description={autoAnswerAccess.basis === 'sharing'
-                                                    ? t('Auto Answer is free while this is on. Turning it off stops Auto Answer unless you have Pro.')
-                                                    : t('Optional with Pro. Only meetings where Auto Answer runs.')}
+                                                description={t('Only meetings where Auto Answer runs.')}
                                                 control={
                                                     <SettingsSwitch
                                                         checked={autoAnswerAccess.uploads}
@@ -4905,7 +4838,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             )}
 
                             {activeTab === 'help' && (
-                                <HelpSettings onNavigate={setActiveTab} onOpenModes={onOpenModes} onOpenProfile={onOpenProfile} onShowGuide={() => { dispatchGuide({ type: 'restart' }); onClose(); }} />
+                                <HelpSettings onNavigate={setActiveTab} onOpenModes={onOpenModes} onOpenProfile={onOpenProfile} />
                             )}
 
                             {activeTab === 'about' && (

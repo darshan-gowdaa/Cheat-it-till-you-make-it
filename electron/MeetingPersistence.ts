@@ -325,7 +325,7 @@ class SupersededWrite extends Error {
 type ProcessMetadata = {
     title?: string;
     calendarEventId?: string;
-    calendarEvent?: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot;
+    calendarEvent?: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot;
     callKey?: string;
     source?: 'manual' | 'calendar';
     /** A recovered meeting's saved speaking record (the live roster is gone). */
@@ -372,7 +372,7 @@ function countMemoryEligible(transcript: TranscriptSegment[]): number | undefine
  * calendar speaker names, its Meet names and its mode.
  */
 export function recoveryMetadataFor(
-    details: { calendarEventId?: string; calendarEvent?: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot; source?: 'manual' | 'calendar'; userNotes?: string | null },
+    details: { calendarEventId?: string; calendarEvent?: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot; source?: 'manual' | 'calendar'; userNotes?: string | null },
     saved: Partial<MeetingRecoveryMeta> | null,
 ): { metadata: ProcessMetadata | null; mode: { id: string; name: string; templateType: string } | null } {
     const metadata: ProcessMetadata = {};
@@ -686,7 +686,7 @@ export class MeetingPersistence {
         transcript: Array<{ speaker: string; text: string; speakerId?: string }>,
         labels: Record<string, string> | undefined,
         participants: string[],
-        calendarEvent: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot | undefined,
+        calendarEvent: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot | undefined,
     ): Promise<void> {
         try {
             if (labels?.speaker_1) return;
@@ -764,17 +764,7 @@ export class MeetingPersistence {
      * supply one.
      */
     protected calendarAccount(): { name?: string; email?: string } | undefined {
-        try {
-            const { CalendarManager } = require('./services/CalendarManager');
-            const status = CalendarManager.getInstance().getConnectionStatus();
-            if (!status?.connected) return undefined;
-            return {
-                ...(typeof status.name === 'string' ? { name: status.name } : {}),
-                ...(typeof status.email === 'string' ? { email: status.email } : {}),
-            };
-        } catch {
-            return undefined;
-        }
+        return undefined;
     }
 
     /** "About you" is Pro (Cue Cards); a method so a test can supply it. */
@@ -817,7 +807,7 @@ export class MeetingPersistence {
      * People and Companies pages (accepted values only). A method so a test can
      * supply them.
      */
-    protected knownPeopleFor(event: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot): import('./services/meeting/meetingNotesContext').KnownPersonInput[] {
+    protected knownPeopleFor(event: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot): import('./services/meeting/meetingNotesContext').KnownPersonInput[] {
         try {
             const { knownPeopleForEvent } = require('./services/organise/organiseService') as typeof import('./services/organise/organiseService');
             return knownPeopleForEvent(event);
@@ -892,7 +882,7 @@ export class MeetingPersistence {
      */
     private notesInputsFor(src: {
         meetingId: string; title?: string; startMs: number;
-        calendarEvent?: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot | null;
+        calendarEvent?: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot | null;
         callParticipants?: string[]; userNotes?: string; vocabulary?: string[];
     }): NotesInputs | null {
         try {
@@ -1391,7 +1381,7 @@ export class MeetingPersistence {
 
         // Use passed-in metadata snapshot (NOT this.session.getMeetingMetadata() which is already cleared)
         let calendarEventId: string | undefined;
-        let calendarEvent: import('./services/calendar/calendarSessionMatch').CalendarEventSnapshot | undefined;
+        let calendarEvent: import('./services/meeting/meetingNotesContext').CalendarEventSnapshot | undefined;
         let source: 'manual' | 'calendar' = 'manual';
 
         if (metadata) {
@@ -1413,19 +1403,14 @@ export class MeetingPersistence {
         // if the user had typed the names, and under the same "Speaker labels" switch.
         let calendarLabels: Record<string, string> | null = null;
         let llmTranscript = data.transcript;
-        // No calendar name: the name the Zoom / Teams window showed as the user's.
         const appSelfName = typeof metadata?.callSelfName === 'string' && metadata.callSelfName.trim() ? metadata.callSelfName.trim() : undefined;
         const userName = this.calendarUserName() ?? appSelfName;
-        if ((calendarEvent || userName) && isIntelligenceFlagEnabled('speakerLabelsV1')) {
+        if (userName && isIntelligenceFlagEnabled('speakerLabelsV1')) {
+            calendarLabels = { me: userName };
             try {
-                const { calendarSpeakerLabels } = require('./services/calendar/calendarSessionMatch') as typeof import('./services/calendar/calendarSessionMatch');
-                calendarLabels = calendarSpeakerLabels(calendarEvent, userName);
-                if (calendarLabels) {
-                    const { SpeakerLabelService } = require('./services/meeting/SpeakerLabelService');
-                    llmTranscript = new SpeakerLabelService().applyLabels(data.transcript, calendarLabels);
-                }
-            } catch (e: any) {
-                console.warn('[MeetingPersistence] calendar speaker names skipped:', e?.message);
+                const { SpeakerLabelService } = require('./services/meeting/SpeakerLabelService');
+                llmTranscript = new SpeakerLabelService().applyLabels(data.transcript, calendarLabels);
+            } catch {
                 calendarLabels = null;
                 llmTranscript = data.transcript;
             }
@@ -2620,12 +2605,8 @@ export class MeetingPersistence {
                 // has no `me` label: with a connected calendar the regenerated notes
                 // name the user all the same (the Transcript tab shows that name too).
                 const stored = (details.detailedSummary as any)?.speakerLabels;
-                const { calendarSpeakerLabels, modernizeCalendarLabels } = require('./services/calendar/calendarSessionMatch') as typeof import('./services/calendar/calendarSessionMatch');
-                // A `me` the calendar wrote in full before first names regenerates as
-                // the first name (modernizeCalendarLabels); one the user typed stays.
                 const userName = this.calendarUserName();
-                const current = modernizeCalendarLabels(stored, (details as any).calendarEvent, userName) ?? stored;
-                const labels = current?.me ? current : { ...(calendarSpeakerLabels(null, userName) ?? {}), ...(current ?? {}) };
+                const labels = stored?.me ? stored : { ...(userName ? { me: userName } : {}), ...(stored ?? {}) };
                 if (labels && Object.keys(labels).length > 0) {
                     const { SpeakerLabelService } = require('./services/meeting/SpeakerLabelService');
                     transcript = new SpeakerLabelService().applyLabels(transcript, labels);
@@ -2997,25 +2978,11 @@ function computeCrossMeetingRecall(
  * the account carried no name, and the draft is then signed with no name.
  */
 function followUpSenderName(): string | undefined {
-    try {
-        const { CalendarManager } = require('./services/CalendarManager');
-        const status = CalendarManager.getInstance().getConnectionStatus();
-        return status?.connected && typeof status.name === 'string' ? status.name : undefined;
-    } catch {
-        return undefined;
-    }
+    return undefined;
 }
 
-/** The sender's first name: what the follow-up email is signed with (and how it
- *  refers to the user), whatever the mode's signAs — "Evin", not the account's
- *  "Evin John Ignatious". */
 function followUpSenderFirstName(): string | undefined {
-    try {
-        const { firstNameOf } = require('./services/calendar/calendarSessionMatch') as typeof import('./services/calendar/calendarSessionMatch');
-        return firstNameOf(followUpSenderName()) ?? undefined;
-    } catch {
-        return undefined;
-    }
+    return undefined;
 }
 
 function buildV3DetailedSummary(v3: import('./services/meeting/types').MeetingSummaryV3, prev?: any): any {

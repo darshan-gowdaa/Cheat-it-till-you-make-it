@@ -167,7 +167,7 @@ export function settingsProps(get, flags = {}) {
 export const SAVED_KEYS = Object.freeze({
   nativelyApiKey: 'natively', nativelyPackApiKey: 'natively_pack', geminiApiKey: 'gemini', groqApiKey: 'groq', openaiApiKey: 'openai', claudeApiKey: 'claude',
   deepseekApiKey: 'deepseek', nvidiaNimApiKey: 'nvidia_nim', litellmApiKey: 'litellm', ninerouterApiKey: 'ninerouter', openrouterApiKey: 'openrouter',
-  fluxionApiKey: 'fluxion', agentrouterApiKey: 'agentrouter', opencodeApiKey: 'opencode', jinaApiKey: 'jina', voyageApiKey: 'voyage', tavilyApiKey: 'tavily',
+  agentrouterApiKey: 'agentrouter', opencodeApiKey: 'opencode', jinaApiKey: 'jina', voyageApiKey: 'voyage', tavilyApiKey: 'tavily',
   customEmbeddingApiKey: 'custom_search', customRerankerApiKey: 'custom_reranker', codexOAuthTokens: 'codex_login', antigravityOAuthTokens: 'antigravity_login',
   groqSttApiKey: 'groq_speech', openAiSttApiKey: 'openai_speech', deepgramApiKey: 'deepgram', elevenLabsApiKey: 'elevenlabs', azureApiKey: 'azure',
   ibmWatsonApiKey: 'ibmwatson', sonioxApiKey: 'soniox', qwenAsrApiKey: 'qwen', googleServiceAccountPath: 'google_speech',
@@ -251,7 +251,6 @@ export function aiProps({ provider, model, fastProvider, fastModel, credentials 
     own_endpoints: count(credentials.customProviders) + count(credentials.curlProviders) || undefined,
     litellm_max_output: credentials.litellmMaxTokens,
     ninerouter_max_output: credentials.ninerouterMaxTokens,
-    fluxion_protocol: ['openai', 'anthropic'].includes(credentials.fluxionProtocol) ? credentials.fluxionProtocol : undefined,
     codex_model: codexInUse ? modelWord('codex', settings('codexCliModel')) : undefined,
     codex_effort: codexInUse && ['none', 'low', 'medium', 'high', 'xhigh'].includes(effort) ? effort : undefined,
     codex_tier: codexInUse && ['default', 'fast', 'flex'].includes(tier) ? tier : undefined,

@@ -18,7 +18,7 @@
 // Pure apart from getLastTimeRecap's default loader, which reads the database
 // lazily (and is replaceable in tests). No platform branches.
 
-import type { CalendarEventSnapshot } from '../calendar/calendarSessionMatch';
+import type { CalendarEventSnapshot } from './meetingNotesContext';
 
 /** How far back the title + attendees fallback looks. */
 export const SERIES_FALLBACK_WINDOW_MS = 45 * 24 * 60 * 60 * 1000;

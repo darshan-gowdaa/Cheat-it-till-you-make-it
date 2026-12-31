@@ -60,6 +60,7 @@ export interface AnswerRequest {
    */
   questionConfidence?: number;
   isFollowUp?: boolean;
+  routedCodingTask?: boolean;
   hasScreenContext?: boolean;
   /** True when the turn has real documents (mode attachments or hydrated
    *  profile sources) — see ClassificationInput.hasAttachedDocuments. */
@@ -294,6 +295,7 @@ export function decide(req: AnswerRequest): Readonly<TurnDecision> {
     resolvedQuestion: q.resolved,
     policy,
     isFollowUp: Boolean(req.isFollowUp),
+    routedCodingTask: req.routedCodingTask,
     hasScreenContext: req.hasScreenContext,
     hasAttachedDocuments: req.hasAttachedDocuments,
     attachedFileNames: req.attachedFileNames,

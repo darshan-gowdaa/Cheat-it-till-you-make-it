@@ -220,7 +220,6 @@ export function createProviderRateLimiters() {
         // its own terms reserve the right to throttle per group/channel), so
         // this is the same conservative gateway default rather than a
         // documented figure.
-        fluxion: new RateLimiter(120, 2.0),
         // AgentRouter publishes no numbers either, but its terms name bypassing
         // its rate and concurrency limits as grounds for suspension, and it is a
         // free community service. Half the gateway default: an interactive

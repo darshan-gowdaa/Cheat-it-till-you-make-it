@@ -147,9 +147,7 @@ export const LauncherGuide: React.FC<Props> = ({ onOpenSettings, onOpenMeeting, 
         width={330}
         stepId="start"
         title={tr('Start your first meeting.')}
-        body={coverage === 'plan'
-          ? tr('Your plan covers it. Start now: the Cheat it till you make it! demo plays in your browser so you can watch it work.')
-          : tr('Your free trial covers it. Start now: the Cheat it till you make it! demo plays in your browser so you can watch it work.')}
+        body={tr("Start your meeting when you're ready.")}
         waiting={tr('Waiting for you')}
         done={justDone}
         onSkip={skip}

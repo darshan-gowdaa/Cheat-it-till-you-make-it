@@ -85,7 +85,7 @@ export interface Meeting {
      * attendees. Kept with the meeting because the calendar API only lists
      * events that haven't ended; a follow-up written after the call needs them.
      */
-    calendarEvent?: import('../services/calendar/calendarSessionMatch').CalendarEventSnapshot;
+    calendarEvent?: import('../services/meeting/meetingNotesContext').CalendarEventSnapshot;
     source?: 'manual' | 'calendar';
     isProcessed?: boolean;
     summaryStatus?: SummaryStatus;

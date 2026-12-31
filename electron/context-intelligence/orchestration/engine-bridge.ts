@@ -370,6 +370,9 @@ export async function buildV3Prompt(input: BridgeInput): Promise<BridgeResult | 
       questionConfidence: input.questionConfidence,
       userAnswerPolicy,
       isFollowUp: input.isFollowUp,
+      // A typed coding question is itself the problem statement; the routing
+      // verdict also needs to reach the evidence classifier.
+      routedCodingTask: input.surface === 'manual-chat' ? input.codingTask : undefined,
       hasScreenContext: input.hasScreenContext,
       inLiveMeeting: input.inLiveMeeting,
       // Definite value lookups ground only where documents exist (deep-test D2).

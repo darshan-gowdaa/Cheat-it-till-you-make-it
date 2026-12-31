@@ -13,7 +13,7 @@ import { GUIDE_STEP_COUNT, GUIDE_STEP_NUMBER, GUIDE_STOP_LOCK_MS } from '../../l
 import type { GuideStepId } from '../../lib/onboarding/firstRunGuide.mjs';
 import { OverlayBanner, OverlayBannerButton } from '../ui/OverlayBanner';
 import { guideOn, useGuide, useGuideKeys, useGuideLit } from './useGuide';
-import { DEMO_FILM_ANSWER_AFTER_MS, DEMO_FILM_QUIET_MS, DEMO_VIDEO_URL } from '../../lib/demoVideoUrl';
+import { DEMO_FILM_ANSWER_AFTER_MS, DEMO_FILM_QUIET_MS } from '../../lib/demoVideoUrl';
 import './guide.css';
 
 const Keys: React.FC<{ keys: string[] }> = ({ keys }) => (
@@ -84,11 +84,6 @@ export function useOverlayGuide(opts: { whatToAnswer?: () => void } = {}): { wan
     answeredRun.current = run;
     whatToAnswerRef.current?.();
   }, [answerDue, run, step, justDone, dispatch]);
-  const openFilm = (
-    <OverlayBannerButton variant="secondary" onClick={() => { void window.electronAPI?.openExternal?.(DEMO_VIDEO_URL); }}>
-      {tr('Open the demo')}
-    </OverlayBannerButton>
-  );
 
   // Step 3 moves on when an answer arrives, from the keys or the button.
   useEffect(() => {
@@ -142,11 +137,8 @@ export function useOverlayGuide(opts: { whatToAnswer?: () => void } = {}): { wan
         'overlay',
         <AppWindow strokeWidth={2.2} />,
         tr('This is your meeting overlay.'),
-        pressPlay
-          ? tr('No sound yet? Press play on the Cheat it till you make it! demo in your browser.')
-          : tr('Answers, screenshots and chat show up here, over your call.'),
+        tr('Answers, screenshots and chat show up here, over your call.'),
         <>
-          {pressPlay && openFilm}
           <OverlayBannerButton variant="primary" onClick={() => dispatch({ type: 'overlay_next' })}>
             {tr('Next')}
           </OverlayBannerButton>
@@ -164,11 +156,8 @@ export function useOverlayGuide(opts: { whatToAnswer?: () => void } = {}): { wan
         tr('They just asked you something.'),
         heard
           ? tr('Press the keys. Cheat it till you make it! writes your reply from the conversation.')
-          : pressPlay
-            ? tr('No sound yet? Press play on the Cheat it till you make it! demo in your browser.')
-            : tr('Not on a call? Play any interview video, or ask a question out loud.'),
+          : tr('Not on a call? Play any interview video, or ask a question out loud.'),
         <>
-          {pressPlay && openFilm}
           <Keys keys={keysFor('chat:whatToAnswer')} />
         </>,
       ),

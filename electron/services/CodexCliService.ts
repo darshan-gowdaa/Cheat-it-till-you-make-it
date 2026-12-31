@@ -799,9 +799,24 @@ export class CodexCliService {
       }
 
       if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
-        if (attempt >= TRANSIENT_RETRY_MAX) {
+        if (response.status === 429) {
           const text = await safeReadText(response);
-          throw new Error(`Codex upstream ${response.status} after ${TRANSIENT_RETRY_MAX} retries: ${truncate(text, 500)}`);
+          let errorType: string | undefined;
+          try {
+            const parsed = JSON.parse(text);
+            errorType = typeof parsed?.error?.type === 'string' ? parsed.error.type : undefined;
+          } catch { /* not JSON */ }
+          const detail = truncate(extractResponsesErrorMessage(text) || text, 500);
+          if (errorType === 'usage_limit_reached') {
+            throw new Error(`Codex upstream 429: ${detail}`);
+          }
+          if (attempt >= TRANSIENT_RETRY_MAX) {
+            throw new Error(`Codex upstream 429 after ${TRANSIENT_RETRY_MAX} retries: ${detail}`);
+          }
+        } else if (attempt >= TRANSIENT_RETRY_MAX) {
+          const text = await safeReadText(response);
+          const detail = truncate(extractResponsesErrorMessage(text) || text, 500);
+          throw new Error(`Codex upstream ${response.status} after ${TRANSIENT_RETRY_MAX} retries: ${detail}`);
         }
         attempt++;
         // Honour Retry-After if the server sends one.

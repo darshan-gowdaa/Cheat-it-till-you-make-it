@@ -695,12 +695,8 @@ const NotesWindow: React.FC<{ preview?: NotesWindowPreview }> = ({ preview }) =>
     }, [phase, meetingId]);
 
     const addAttendee = useCallback(() => {
-        const email = attendeeDraftRef.current.trim();
-        if (!email) return;
-        void window.electronAPI?.liveNotesSetAttendees?.({ add: email }).then((res) => {
-            if (res?.success) { setAttendeeDraft(''); readInfo(); }
-        }).catch(() => {});
-    }, [readInfo, setAttendeeDraft]);
+        setAttendeeDraft('');
+    }, [setAttendeeDraft]);
     const addAttendeeRef = useRef(addAttendee);
     addAttendeeRef.current = addAttendee;
 
@@ -724,8 +720,7 @@ const NotesWindow: React.FC<{ preview?: NotesWindowPreview }> = ({ preview }) =>
         if (!api?.liveNotesSetTemplate) return;
         void api.liveNotesSetTemplate(id).then((res) => {
             if (res?.success) { if (id) npTrack('template_set'); setLiveTemplateId(id); setTemplateNotice(null); return; }
-            const name = noteTemplateById(id)?.name;
-            setTemplateNotice(res?.error === 'pro_required' && name ? `${name} notes need Cheat it till you make it!.` : 'Couldn’t set the template.');
+            setTemplateNotice('Couldn’t set the template.');
         }).catch(() => {});
     }, [npTrack]);
     const openGallery = useCallback((initialId: string | null) => {
@@ -1336,8 +1331,8 @@ const NotesWindow: React.FC<{ preview?: NotesWindowPreview }> = ({ preview }) =>
                 setAttendeeDraft={setAttendeeDraft}
                 onEngageAttendee={engage('attendee')}
                 onAddAttendee={addAttendee}
-                onRemoveAttendee={(email) => { void window.electronAPI?.liveNotesSetAttendees?.({ remove: email }).then(() => readInfo()).catch(() => {}); }}
-                onLinkEvent={(id) => { void window.electronAPI?.liveNotesLinkEvent?.(id).then(() => readInfo()).catch(() => {}); }}
+                onRemoveAttendee={() => {}}
+                onLinkEvent={() => {}}
                 hookField={hookTyping ? field : null}
                 preview={!!preview}
             />

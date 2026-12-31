@@ -8,7 +8,7 @@
 //
 // Pure, no I/O, no platform branches.
 
-import type { CalendarEventSnapshot } from '../calendar/calendarSessionMatch';
+import type { CalendarEventSnapshot } from '../meeting/meetingNotesContext';
 import { seriesIdOf } from '../meeting/recurringMeetings';
 
 /** One saved meeting as the assist features need it (DatabaseManager.getMeetingsWithNotesSince). */

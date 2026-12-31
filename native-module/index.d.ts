@@ -134,43 +134,6 @@ export interface AudioDeviceInfo {
   name: string
 }
 
-/** Where the Calendars permission stands; never prompts. */
-export declare function calendarAuthorizationStatus(): string
-
-export interface CalendarEventInfo {
-  /** EKEvent.eventIdentifier: shared by every occurrence of a series. */
-  eventIdentifier?: string
-  /** calendarItemExternalIdentifier: the invite's iCalendar UID on most accounts. */
-  externalId?: string
-  title?: string
-  startMs: number
-  endMs: number
-  /** EKEvent.occurrenceDate: an occurrence's original start. */
-  occurrenceMs?: number
-  isAllDay: boolean
-  /** EKEventStatus. */
-  status: number
-  hasRecurrence: boolean
-  isDetached: boolean
-  location?: string
-  notes?: string
-  url?: string
-  timeZone?: string
-  organizer?: CalendarParticipant
-  attendees: Array<CalendarParticipant>
-}
-
-export interface CalendarParticipant {
-  name?: string
-  /** The participant's URL, usually "mailto:…". */
-  url?: string
-  /** EKParticipantStatus. */
-  status: number
-  /** EKParticipantType. */
-  kind: number
-  isCurrentUser: boolean
-}
-
 export interface CallTree {
   /** macOS: the Accessibility permission is granted. Windows: always true. */
   trusted: boolean
@@ -236,6 +199,7 @@ export interface NativeCaptureLogLine {
 export interface OutputDevicePeak {
   id: string
   peak: number
+  containerId: string
 }
 
 export interface OutputRouteProbe {
@@ -339,12 +303,6 @@ export declare function deactivateDodoKey(licenseKey: string, instanceId: string
  * window is now subclassed.
  */
 export declare function deliverClicksWithoutActivation(handle: Buffer): boolean
-
-/**
- * The occurrences overlapping [start_ms, end_ms]; null without full access or
- * on another OS. Runs on a worker thread.
- */
-export declare function getCalendarEvents(startMs: number, endMs: number): Promise<Array<CalendarEventInfo> | null>
 
 export declare function getDisplayMirrorState(): DisplayMirrorState
 
@@ -476,12 +434,6 @@ export interface OverlayBoundsInput {
  * no reader or the pid is not a running app. Resolves on a worker thread.
  */
 export declare function readCallTree(pid: number, options?: CallTreeOptions | undefined | null): Promise<CallTree | null>
-
-/**
- * Asks for calendar access (once: the OS answers at once after the first
- * time), resolving to the status afterwards. Runs on a worker thread.
- */
-export declare function requestCalendarAccess(): Promise<string>
 
 /**
  * macOS: whether ScreenCaptureKit can currently enumerate a display (false

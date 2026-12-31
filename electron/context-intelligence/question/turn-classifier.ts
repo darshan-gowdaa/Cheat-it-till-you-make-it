@@ -36,6 +36,8 @@ export interface ClassificationInput {
   resolvedQuestion: string;
   policy: ModePolicy;
   isFollowUp: boolean;
+  /** Coding verdict from AnswerPlanner for a typed, manual-chat turn. */
+  routedCodingTask?: boolean;
   /** True when the surface supplied screen content for this turn. */
   hasScreenContext?: boolean;
   /**
@@ -1105,7 +1107,7 @@ function detectTypes(q: string, input: ClassificationInput): { types: QuestionTy
     const screenCodeAsk = Boolean(input.hasScreenContext) && SCREEN_CODE_ASK_RE.test(clause);
     const screenArtifactOwnership = Boolean(input.hasScreenContext)
       && SCREEN_ARTIFACT_OWNERSHIP_RE.test(clause);
-    const codingTask = CODING_TASK_RE.test(clause) || screenCodeAsk;
+    const codingTask = input.routedCodingTask === true || CODING_TASK_RE.test(clause) || screenCodeAsk;
     // ── deep-run 2 guards (2026-08-01) ──────────────────────────────────────
     // "Why did YOU refuse?" is about the ASSISTANT's own behaviour, not the
     // user's history — classified personal it claimed USER_MOTIVATION, planned
@@ -1472,7 +1474,7 @@ function detectTypes(q: string, input: ClassificationInput): { types: QuestionTy
   // were measured reaching the primary-source fallback — the fan question via
   // "what should I check" and the discount exercise via its own digits.
   let exhaustive = false; // set by the exhaustive-request rule below (RetrievalPlan.exhaustive)
-  const techTask = TECH_SELF_TALK_RE.test(q) || CODING_TASK_RE.test(q)
+  const techTask = input.routedCodingTask === true || TECH_SELF_TALK_RE.test(q) || CODING_TASK_RE.test(q)
     || (Boolean(input.hasScreenContext) && SCREEN_CODE_ASK_RE.test(q)) || SYSTEM_DESIGN_RE.test(q)
     || deviceTroubleshoot || selfContainedMath;
 
@@ -2158,7 +2160,7 @@ export function classifyTurn(input: ClassificationInput): Classification {
   const digitsOnlyEntity = specificEntity && !hasCapsOrIdentifierEntity(input.resolvedQuestion);
   const onlyGeneralClaims = claims.length > 0
     && claims.every((c) => (CLAIM_AUTHORITY[c]?.authoritative ?? []).length === 0);
-  const entityBlocksFastPath = specificEntity && !(digitsOnlyEntity && onlyGeneralClaims);
+  const entityBlocksFastPath = specificEntity && !(onlyGeneralClaims && (digitsOnlyEntity || types.includes('CODING_TASK')));
 
   const isPurelyGeneral =
     requiredSourceTypes.length === 0 &&

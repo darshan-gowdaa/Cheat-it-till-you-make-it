@@ -57,7 +57,7 @@ const SPEECH_PROVIDERS = {
 /** Every credential that lets Active Model answer without anything else. */
 const AI_KEY_FLAGS = [
   'hasNativelyKey', 'hasGeminiKey', 'hasGroqKey', 'hasOpenaiKey', 'hasClaudeKey', 'hasDeepseekKey',
-  'hasNvidiaNimKey', 'hasOpenrouterKey', 'hasFluxionKey', 'hasAgentRouterKey', 'hasOpencodeKey',
+  'hasNvidiaNimKey', 'hasOpenrouterKey', 'hasAgentRouterKey', 'hasOpencodeKey',
 ];
 
 /**
@@ -111,7 +111,7 @@ export function permissionsStep(platform, check) {
 export function speechStep(platform, credentials) {
   assertPlatform(platform);
   if (!credentials) return { state: 'checking', detail: 'Checking…' };
-  const id = typeof credentials.sttProvider === 'string' ? credentials.sttProvider : 'none';
+  const id = typeof credentials.sttProvider === 'string' && credentials.sttProvider !== 'none' ? credentials.sttProvider : 'local-whisper';
   const provider = SPEECH_PROVIDERS[/** @type {keyof typeof SPEECH_PROVIDERS} */ (id)];
   if (!provider || (provider.platforms && !provider.platforms.includes(platform))) {
     return { state: 'todo', detail: 'No speech provider chosen yet' };

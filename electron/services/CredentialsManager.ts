@@ -101,7 +101,7 @@ export interface CurlProvider {
  * and setter build the key by concatenation, so adding a name here without the
  * field would silently read and write `undefined`.
  */
-export type PreferredModelProvider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode';
+export type PreferredModelProvider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode';
 
 export interface StoredCredentials {
     geminiApiKey?: string;
@@ -185,27 +185,7 @@ export interface StoredCredentials {
      */
     openrouterApiKey?: string;
     /**
-     * Fluxion AI gateway key. Unlike openrouterApiKey this backs CHAT ONLY —
-     * Fluxion exposes no embeddings or rerank endpoint — so there is no
-     * activateHostedRetrieval coupling and removing it cannot deactivate
-     * retrieval.
-     */
-    fluxionApiKey?: string;
-    /**
-     * Which wire protocol to speak to Fluxion.
-     *
-     * Absent → 'openai', which is the only protocol measured to work on EVERY
-     * group: a Claude-group key took /v1/chat/completions and /v1/messages
-     * equally (2026-09-18), while a GLM-group key took /v1/chat/completions but
-     * answered /v1/messages with a hard 403 "This group does not allow
-     * /v1/messages dispatch" (2026-09-19).
-     *
-     * So the Anthropic endpoint is the RESTRICTED one and this setting is a
-     * narrow escape hatch — not, as the docs imply, a per-group requirement.
-     */
-    fluxionProtocol?: 'openai' | 'anthropic';
-    /**
-     * AgentRouter gateway key. CHAT ONLY, like fluxionApiKey — AgentRouter has
+     * AgentRouter gateway key. CHAT ONLY — AgentRouter has
      * no embeddings or rerank endpoint — so no activateHostedRetrieval
      * coupling. No protocol field either: AgentRouter's protocol is chosen per
      * MODEL (llm/agentRouter.ts agentRouterProtocolFor), not per key.
@@ -290,7 +270,6 @@ export interface StoredCredentials {
     deepseekPreferredModel?: string;
     nvidia_nimPreferredModel?: string;
     openrouterPreferredModel?: string;
-    fluxionPreferredModel?: string;
     /** Stored PREFIXED (`agentrouter/<model>`), the form modelAvailable() classifies. */
     agentrouterPreferredModel?: string;
     /**
@@ -592,6 +571,21 @@ export class CredentialsManager {
      */
     public init(): void {
         this.loadCredentials();
+        // Remove obsolete gateway settings from the loaded snapshot. The next
+        // successful credential write persists this migration normally.
+        const legacy = this.credentials as StoredCredentials & {
+            fluxionApiKey?: string;
+            fluxionProtocol?: string;
+            fluxionPreferredModel?: string;
+        };
+        delete legacy.fluxionApiKey;
+        delete legacy.fluxionProtocol;
+        delete legacy.fluxionPreferredModel;
+        delete legacy.cloudEnabledModels?.fluxion;
+        delete legacy.cloudFetchedModels?.fluxion;
+        delete legacy.cloudFetchedAt?.fluxion;
+        if (legacy.defaultModel?.startsWith('fluxion/')) delete legacy.defaultModel;
+        if (legacy.fastModel?.startsWith('fluxion/')) delete legacy.fastModel;
         // The routes as loaded: the baseline, never sent (loading is not a change).
         routeTelemetry()?.primeRoutes(this.routeFields());
         console.log('[CredentialsManager] Initialized');
@@ -1214,7 +1208,7 @@ export class CredentialsManager {
     }
 
     public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'natively' | 'local-whisper' | 'apple-speech' {
-        const provider = this.credentials.sttProvider || 'none';
+        const provider = this.credentials.sttProvider || 'local-whisper';
         // Self-heal: if provider is 'none' but a Natively key exists, the user is in a
         // broken state (key cleared then re-entered via a path that skipped auto-promote,
         // or credentials restored from backup). Silently restore to 'natively' so STT works.
@@ -1234,7 +1228,7 @@ export class CredentialsManager {
             }
             return 'natively';
         }
-        return provider;
+        return provider === 'none' ? 'local-whisper' : provider;
     }
 
     public getNvidiaNimSttModel(): string { return this.credentials.nvidiaNimSttModel || 'nemotron-asr-streaming'; }
@@ -1431,38 +1425,11 @@ export class CredentialsManager {
         return true;
     }
 
-    public getFluxionApiKey(): string | undefined {
-        return this.credentials.fluxionApiKey;
-    }
-
-    /**
-     * No activateHostedRetrieval call, deliberately: Fluxion is chat-only, so
-     * unlike the OpenRouter/Voyage/Jina setters this key can never be the thing
-     * a hosted embedding or reranker is running on.
-     */
-    public setFluxionApiKey(key: string): boolean {
-        if (this.refuseWriteWhileDegraded('set fluxion api key')) return false;
-        this.credentials.fluxionApiKey = key.trim() || undefined;
-        this.saveCredentials();
-        return true;
-    }
-
-    public getFluxionProtocol(): 'openai' | 'anthropic' {
-        return this.credentials.fluxionProtocol === 'anthropic' ? 'anthropic' : 'openai';
-    }
-
-    public setFluxionProtocol(protocol: 'openai' | 'anthropic'): boolean {
-        if (this.refuseWriteWhileDegraded('set fluxion protocol')) return false;
-        this.credentials.fluxionProtocol = protocol === 'anthropic' ? 'anthropic' : 'openai';
-        this.saveCredentials();
-        return true;
-    }
-
     public getAgentRouterApiKey(): string | undefined {
         return this.credentials.agentrouterApiKey;
     }
 
-    /** No activateHostedRetrieval call, for the reason setFluxionApiKey gives: chat-only. */
+    /** No activateHostedRetrieval call, because this provider is chat-only. */
     public setAgentRouterApiKey(key: string): boolean {
         if (this.refuseWriteWhileDegraded('set agentrouter api key')) return false;
         this.credentials.agentrouterApiKey = key.trim() || undefined;
@@ -2245,8 +2212,8 @@ export class CredentialsManager {
             console.log(`[CredentialsManager] ${reason} — reset default model to Gemini Flash-Lite`);
         }
         if (this.credentials.sttProvider === 'natively') {
-            this.credentials.sttProvider = 'none';
-            changed.sttProvider = 'none';
+            this.credentials.sttProvider = 'local-whisper';
+            changed.sttProvider = 'local-whisper';
             console.log(`[CredentialsManager] ${reason} — reset STT provider to none`);
         }
         // The reranker lives in SettingsManager, not in credentials, so this

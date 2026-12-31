@@ -1,25 +1,26 @@
 /**
- * The installed-app OAuth flow on a loopback redirect, with PKCE: the pattern
- * Google Calendar's connect uses (CalendarManager.startAuthFlow), for the
- * other calendar sources that sign in (Outlook).
+ * The installed-app OAuth flow on a loopback redirect, with PKCE.
  *
  * A server on a free loopback port waits for the provider's redirect; the
  * browser opens the provider's sign-in page; the code that comes back is
  * exchanged by the caller with the verifier only this process holds; the
- * browser tab gets Natively's callback page; the server closes. Five minutes
+ * browser tab gets the callback page; the server closes. Five minutes
  * without an answer frees the port.
  *
  * Loopback only, never every interface: the callback carries an auth code, and
  * binding every interface raises the Windows Defender Firewall prompt.
- * "localhost" redirects (Microsoft's rule for public clients) are served on
- * 127.0.0.1 and, when the machine has it, ::1 on the same port, since a
- * browser may resolve localhost to either.
  */
 import crypto from 'crypto';
 import http from 'http';
 import type { AddressInfo } from 'net';
-import { describeOAuthError, renderOAuthCallbackPage, type OAuthCallbackProvider } from '../../oauth/callbackPage';
-import { CalendarSourceError } from './types';
+import { describeOAuthError, renderOAuthCallbackPage, type OAuthCallbackProvider } from './callbackPage';
+
+export class LoopbackOAuthError extends Error {
+    constructor(message: string, options?: { cause?: unknown }) {
+        super(message, options);
+        this.name = 'LoopbackOAuthError';
+    }
+}
 
 export function base64Url(buf: Buffer): string {
     return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -43,7 +44,7 @@ export interface LoopbackAuthOptions {
     /** The sentence the callback page and Settings show for a failed exchange. */
     failureReason(err: unknown): string;
     timeoutMs?: number;
-    /** Names the sign-in in the port-failure message; "Calendar" by default. */
+    /** Names the sign-in in the port-failure message; "OAuth" by default. */
     label?: string;
     /** Aborting stops waiting: the port closes and the promise rejects. */
     signal?: AbortSignal;
@@ -69,7 +70,6 @@ export function runLoopbackAuth(opts: LoopbackAuthOptions): Promise<void> {
             const qs = new URL(req.url || '/', 'http://127.0.0.1').searchParams;
             const code = qs.get('code');
             const error = qs.get('error');
-            // Anything else (a favicon request, a stray probe) is not the redirect.
             if (!code && !error) {
                 res.statusCode = 404;
                 res.end();
@@ -82,13 +82,13 @@ export function runLoopbackAuth(opts: LoopbackAuthOptions): Promise<void> {
             };
             if (qs.get('state') !== state) {
                 respond({ kind: 'error', reason: 'This response belongs to a different sign-in attempt.' });
-                finish(() => reject(new CalendarSourceError('That sign-in was for a different attempt. Connect again.')));
+                finish(() => reject(new LoopbackOAuthError('That sign-in was for a different attempt. Connect again.')));
                 return;
             }
             if (error) {
                 const reason = describeOAuthError(error, qs.get('error_description'));
                 respond({ kind: 'error', reason });
-                finish(() => reject(new CalendarSourceError(reason, { cause: new Error(error) })));
+                finish(() => reject(new LoopbackOAuthError(reason, { cause: new Error(error) })));
                 return;
             }
             try {
@@ -98,15 +98,15 @@ export function runLoopbackAuth(opts: LoopbackAuthOptions): Promise<void> {
             } catch (err) {
                 const reason = opts.failureReason(err);
                 respond({ kind: 'error', reason });
-                finish(() => reject(err instanceof CalendarSourceError ? err : new CalendarSourceError(reason, { cause: err })));
+                finish(() => reject(err instanceof LoopbackOAuthError ? err : new LoopbackOAuthError(reason, { cause: err })));
             }
         };
 
         const timeout = setTimeout(() => {
-            finish(() => reject(new CalendarSourceError('Sign-in wasn’t finished within five minutes. Connect again.')));
+            finish(() => reject(new LoopbackOAuthError('Sign-in wasn’t finished within five minutes. Connect again.')));
         }, opts.timeoutMs ?? 5 * 60_000);
         if (opts.signal) {
-            const onAbort = () => finish(() => reject(new CalendarSourceError('Sign-in was cancelled.')));
+            const onAbort = () => finish(() => reject(new LoopbackOAuthError('Sign-in was cancelled.')));
             if (opts.signal.aborted) { onAbort(); return; }
             opts.signal.addEventListener('abort', onAbort, { once: true });
         }
@@ -114,13 +114,12 @@ export function runLoopbackAuth(opts: LoopbackAuthOptions): Promise<void> {
         const primary = http.createServer(handler);
         servers.push(primary);
         primary.on('error', (err) => {
-            finish(() => reject(new CalendarSourceError(`${opts.label ?? 'Calendar'} sign-in could not open a local callback port.`, { cause: err })));
+            finish(() => reject(new LoopbackOAuthError(`${opts.label ?? 'OAuth'} sign-in could not open a local callback port.`, { cause: err })));
         });
-        // Port 0: the OS picks a free port. Both providers accept any loopback port.
         primary.listen(0, '127.0.0.1', () => {
             const address = primary.address() as AddressInfo | null;
             if (!address || typeof address === 'string') {
-                finish(() => reject(new CalendarSourceError(`${opts.label ?? 'Calendar'} sign-in could not open a local callback port.`)));
+                finish(() => reject(new LoopbackOAuthError(`${opts.label ?? 'OAuth'} sign-in could not open a local callback port.`)));
                 return;
             }
             redirectUri = `http://${opts.redirectHost}:${address.port}`;
@@ -129,8 +128,6 @@ export function runLoopbackAuth(opts: LoopbackAuthOptions): Promise<void> {
                 open();
                 return;
             }
-            // The same port on IPv6 loopback, when there is one; without it the
-            // browser falls back to 127.0.0.1.
             const v6 = http.createServer(handler);
             servers.push(v6);
             v6.once('error', () => { try { v6.close(); } catch { /* never listened */ } open(); });

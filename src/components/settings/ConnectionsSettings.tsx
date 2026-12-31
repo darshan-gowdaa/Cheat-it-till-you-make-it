@@ -561,8 +561,8 @@ export const ConnectionsSettings: React.FC = () => {
         return s?.account || t('Connected');
     };
 
-    // Connectors are Pro or trial; main enforces it. Absent (an older main) reads as allowed.
-    const locked = status.pro === false;
+    // Local edition: connectors are always unlocked.
+    const locked = false;
 
     const storageNotice = !status.secureStorage && (
         <SettingsNotice tone={tones.warn} icon={<AlertCircle size={14} />}>

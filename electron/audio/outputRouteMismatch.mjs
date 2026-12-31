@@ -23,13 +23,14 @@
 //       QUIET_AFTER_SIGNAL_MS if it has — it was demonstrably the right device,
 //         and an interviewer is routinely silent for longer than QUIET_MS while
 //         the candidate answers, so a ringtone or a clip elsewhere in that gap
-//         must not move it.
+//         must not move it;
+//       QUIET_SAME_CONTAINER_MS for a confirmed profile change on the same
+//         physical output device when the user left the output on Default.
 //
 // What it does with that evidence:
-//   - 'switch' only when the capture has never carried signal, the user has
-//     not picked an output device, and the playing endpoint is one of Windows'
-//     role defaults (console or communications) — the documented VoIP case;
-//     main.ts re-targets the capture.
+//   - 'switch' for endpoints sharing a non-empty Windows container ID, or
+//     before the capture has heard signal to a Windows role default.
+//     Both require automatic output selection; main.ts re-targets capture.
 //   - 'warn' otherwise (an explicit Settings choice is honored, a non-default
 //     device is too ambiguous to follow silently, and a capture that has worked
 //     is not moved on circumstantial evidence); main.ts shows a banner naming
@@ -40,6 +41,7 @@
 export const MIN_PEAK = 0.02; // ≈ -34 dBFS: speech or music, not meter noise
 export const QUIET_MS = 6_000;
 export const QUIET_AFTER_SIGNAL_MS = 30_000;
+export const QUIET_SAME_CONTAINER_MS = 3_000;
 export const WINDOW_MS = 5_000;
 export const HITS_REQUIRED = 3;
 export const SWITCH_COOLDOWN_MS = 60_000;
@@ -64,10 +66,11 @@ export class OutputRouteMismatchDetector {
    *   quietSinceMs: number,     // 0 = unknown (no chunk yet) — never acts
    *   heardSignal: boolean,     // this capture has carried real signal at least once
    *   capturedId: string,
+   *   capturedContainerId?: string,
    *   explicit: boolean,        // the user picked an output device in Settings
    *   defaultId: string,        // eConsole default render endpoint
    *   commsId: string,          // eCommunications default render endpoint
-   *   peaks: { id: string, peak: number }[],
+   *   peaks: { id: string, peak: number, containerId?: string }[],
    * }} s
    * @returns {{ type: 'none' } | { type: 'switch' | 'warn', deviceId: string }}
    */
@@ -84,17 +87,27 @@ export class OutputRouteMismatchDetector {
     const quietNeeded = s.heardSignal ? QUIET_AFTER_SIGNAL_MS : QUIET_MS;
     const quiet = s.quietSinceMs > 0 && s.nowMs - s.quietSinceMs >= quietNeeded;
     const capturedPlaying = (s.peaks.find((p) => p.id === s.capturedId)?.peak ?? 0) >= MIN_PEAK;
-    if (!quiet || !s.capturedId || capturedPlaying) return none;
+    if (!s.capturedId || capturedPlaying || s.quietSinceMs <= 0) return none;
 
     let best = null;
+    let sameContainer = null;
     for (const [id, times] of this.hits) {
       const recent = times.filter((t) => t > since).length;
       if (recent >= HITS_REQUIRED && (!best || recent > best.recent)) best = { id, recent };
+      if (recent >= HITS_REQUIRED && id !== s.capturedId &&
+          s.capturedContainerId && s.peaks.some((p) => p.id === id && p.containerId === s.capturedContainerId) &&
+          (!sameContainer || recent > sameContainer.recent)) {
+        sameContainer = { id, recent };
+      }
     }
+    const physicalSwitch = sameContainer && !s.explicit &&
+      s.nowMs - s.quietSinceMs >= QUIET_SAME_CONTAINER_MS;
+    if (physicalSwitch) best = sameContainer;
+    else if (!quiet) return none;
     if (!best) return none;
 
     const roleDefault = best.id === s.defaultId || best.id === s.commsId;
-    if (!s.heardSignal && !s.explicit && roleDefault) {
+    if (physicalSwitch || (!s.heardSignal && !s.explicit && roleDefault)) {
       const last = this.switchedAt.get(best.id);
       if (last !== undefined && s.nowMs - last < SWITCH_COOLDOWN_MS) return none;
       this.switchedAt.set(best.id, s.nowMs);

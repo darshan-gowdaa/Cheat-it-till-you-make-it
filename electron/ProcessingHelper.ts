@@ -76,7 +76,6 @@ export class ProcessingHelper {
     const deepseekKey = credManager.getDeepseekApiKey();
     const nvidiaNimKey = credManager.getNvidiaNimApiKey();
     const openrouterKey = credManager.getOpenrouterApiKey();
-    const fluxionKey = credManager.getFluxionApiKey();
     const agentrouterKey = credManager.getAgentRouterApiKey();
 
     if (geminiKey) {
@@ -109,11 +108,6 @@ export class ProcessingHelper {
     // long before the AI Providers card existed. Loading it at boot is what makes
     // chat work for them without re-entering anything.
     if (openrouterKey) this.llmHelper.setOpenrouterApiKey(openrouterKey);
-    // The protocol must be hydrated WITH the key: setFluxionConfig builds one
-    // client per protocol, so passing the key alone would silently rebuild an
-    // 'openai' client for a user whose group is Anthropic and turn every boot
-    // into a wrong-endpoint failure.
-    if (fluxionKey) this.llmHelper.setFluxionConfig(fluxionKey, credManager.getFluxionProtocol());
     if (agentrouterKey) this.llmHelper.setAgentRouterApiKey(agentrouterKey);
 
     const litellmBaseURL = credManager.getLitellmBaseURL();

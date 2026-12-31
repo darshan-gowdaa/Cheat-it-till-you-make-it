@@ -40,7 +40,6 @@ const REPO_ROOT = resolve(__dirname, '../../..');
 const GUARDED_FILES = [
   'src/components/SettingsOverlay.tsx',
   'src/components/settings/AIProvidersSettings.tsx',
-  'src/components/settings/CalendarSettings.tsx',
   'src/components/settings/ConnectionsSettings.tsx',
   'src/components/settings/ConnectorMark.tsx',
   'src/components/settings/connectors/AutoSendSection.tsx',
@@ -67,7 +66,6 @@ const GUARDED_FILES = [
   'src/components/settings/OverlayCustomButtons.tsx',
   'src/components/settings/OverlayMockup.tsx',
   'src/components/settings/OverlaySettings.tsx',
-  'src/components/settings/PhoneMirrorSettings.tsx',
   'src/components/settings/PlansSettings.tsx',
   'src/components/settings/ProviderCard.tsx',
   'src/components/settings/ProviderPerformanceSettings.tsx',

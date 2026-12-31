@@ -115,6 +115,12 @@ test('an activated overlay (no no-activate policy) raises them too', () => {
   assert.match(blur, /this\.overlayWindow\.on\('focus', \(\) => this\.raiseOverlayAuxWindows\(\)\)/);
 });
 
+test('non-activating Windows overlay restores its topmost state only while shown', () => {
+  assert.match(helper, /overlay\.on\('show', \(\) => \{\s*stopTopmostTimer\(\);\s*if \(isNoActivateManaged\(overlay\)\) \{\s*topmostTimer = setInterval\(reassertTopmost, 3000\)/);
+  assert.match(helper, /overlay\.on\('hide', stopTopmostTimer\)/);
+  assert.match(helper, /overlay\.on\('closed', stopTopmostTimer\)/);
+});
+
 test('only the pill and the toggle are raised: the popovers are owned by the overlay and follow it', () => {
   const body = methodBody(helper, 'raiseOverlayAuxWindows');
   assert.match(body, /raiseAboveOverlay\(\[this\.pillWindow, this\.toggleWindow\]\)/);

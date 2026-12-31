@@ -25,7 +25,7 @@ import type { ConnectionErrorKind, OutputResult } from '../../../src/types/meeti
 import { ConnectionError, errorKindOf, httpRequest, type FetchLike } from './httpRequest';
 import { localDay } from '../../utils/localDay';
 import { notesToMarkdown, type NotesDocument } from './notesDocument';
-import { loadSecretJson, saveSecretJson } from '../calendar/providers/secureFile';
+import { loadSecretJson, saveSecretJson } from './secureFile';
 import { checkAllowed } from './connectorAccess';
 
 export const WEBHOOKS_FILE = 'webhooks.enc';

@@ -110,7 +110,7 @@ export const NotesEnhanced = forwardRef<NotesEnhancedHandle, {
     const sweepLines = React.useMemo(() => notesSweepLines(myNotes ?? ''), [myNotes]);
     const [modes, setModes] = useState<Array<{ id: string; name: string; templateType: string }>>([]);
     const [regenerating, setRegenerating] = useState(false);
-    const [needsPro, setNeedsPro] = useState<ReadonlySet<string>>(() => new Set());
+    const [needsPro] = useState<ReadonlySet<string>>(() => new Set());
     const [notice, setNotice] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<Rewrite | null>(null);
     const [copied, setCopied] = useState(false);
@@ -345,7 +345,6 @@ export const NotesEnhanced = forwardRef<NotesEnhancedHandle, {
         setConfirm(null);
         setNotice(null);
         setRegenerating(true);
-        const key = req.kind === 'rewrite' ? '' : req.id;
         try {
             const res = await window.electronAPI.regenerateMeetingSummary(meetingId,
                 req.kind === 'template' ? { noteTemplateId: req.id } : req.kind === 'mode' ? { modeId: req.id } : {});
@@ -353,10 +352,6 @@ export const NotesEnhanced = forwardRef<NotesEnhancedHandle, {
                 pendingSince.current = details?.detailedSummary;
                 setPendingReveal(true);
                 load();
-                setNeedsPro((prev) => { if (!prev.has(key)) return prev; const next = new Set(prev); next.delete(key); return next; });
-            } else if (res?.error === 'pro_required') {
-                if (key) setNeedsPro((prev) => new Set(prev).add(key));
-                setNotice(req.kind === 'rewrite' ? 'These notes need Cheat it till you make it! to rewrite.' : `${req.name} notes need Cheat it till you make it!.`);
             } else {
                 setNotice('Couldn’t rewrite the notes. Try again, or open the meeting.');
             }

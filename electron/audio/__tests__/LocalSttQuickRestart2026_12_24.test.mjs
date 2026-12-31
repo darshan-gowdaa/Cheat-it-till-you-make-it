@@ -116,6 +116,30 @@ test('stopped and started while the model loads: nothing from the first meeting 
   assert.equal(slotsInUse(), 1);
 });
 
+test('#884: a failed spawn from the previous session cannot stop the new session', async () => {
+  const spawnWorker = lws.spawnWorker.bind(lws);
+  let rejectOldSpawn;
+  lws.spawnWorker = () => {
+    lws.spawnGeneration++;
+    return new Promise((_resolve, reject) => { rejectOldSpawn = reject; });
+  };
+  lws.start();
+  lws.stop();
+  lws.spawnWorker = spawnWorker;
+  lws.start();
+  await tick();
+  const second = FakeWorker.instances[0];
+  second.ready();
+  rejectOldSpawn(new Error('old session failed'));
+  await tick();
+  assert.equal(lws.isActive, true);
+  assert.ok(lws.vad);
+  lws.write(tone(2000));
+  lws.finalize();
+  second.answers('New session works.');
+  assert.deepEqual(lws.said, ['New session works.']);
+});
+
 test('without a new meeting the last sentence still comes, then the worker goes', async () => {
   lws.start();
   await tick();

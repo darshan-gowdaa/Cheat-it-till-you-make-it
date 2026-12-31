@@ -1,6 +1,6 @@
 // ipcHandlers.ts
 
-import { holdFreezeWatch, noteWorkStart, timeCall } from './diagnostics/freezeWatch';
+import { noteWorkStart, timeCall } from './diagnostics/freezeWatch';
 import { CRASH_HISTORY_FILE } from './diagnostics/crashReports';
 import * as crypto from 'crypto';
 import { prewarmPreparedJpeg } from './services/screen/preparedJpeg';
@@ -50,11 +50,11 @@ import { DatabaseManager } from './db/DatabaseManager'; // Import Database Manag
 import { AppState } from './main';
 import { CodexCliService, getCodexAuthStatus, isCodexAuthError } from './services/CodexCliService';
 import { describeServiceAccountRejection } from './services/googleServiceAccount';
-import { PHONE_THUMB_MAX_CHARS, PhoneMirrorService } from './services/PhoneMirrorService';
+import { PhoneMirrorService } from './services/PhoneMirrorService';
 import { sanitizeContextEnvelope } from './services/browser-context/sanitize';
 import { formatEnvelopeForPrompt } from './services/browser-context/formatEnvelopeForPrompt';
 import { BrowserMetadataClassifierService } from './services/browser-context/BrowserMetadataClassifierService';
-import { autoContextVerdict, buildAutoContextRequest, codingAutoAttachEnabled } from './services/browser-context/autoContextRequest';
+import { autoContextVerdict, codingAutoAttachEnabled } from './services/browser-context/autoContextRequest';
 import type { SafeWebsiteMetadata } from './services/browser-context/types';
 import { SettingsManager } from './services/SettingsManager';
 import { RERANK_CANDIDATE_POOL, resolveRerankPoolSize } from './services/modes/rerankPool';
@@ -499,18 +499,10 @@ export function initializeIpcHandlers(appState: AppState): void {
   registerOrganiseIpc(appState, safeHandle);
 
   // Brief me, the daily brief and You owe, the catch-up after back-to-back
-  // meetings, the "Last time" recap and reminder drafts (services/assist).
+  // meetings and the "Last time" recap (services/assist).
   registerAssistIpc(safeHandle, {
     getSetting: (key) => (SettingsManager.getInstance() as any).get(key),
     setSetting: (key, value) => (SettingsManager.getInstance() as any).set(key, value),
-    sender: () => {
-      const { CalendarManager } = require('./services/CalendarManager');
-      const cm = CalendarManager.getInstance();
-      const status = cm.getConnectionStatus?.() ?? {};
-      const google = (cm.getSourceStatuses?.() ?? []).some((s: any) => s?.id === 'google' && s?.state === 'connected');
-      return { name: appState.getCurrentUserName?.() ?? status.name ?? null, email: status.email ?? null, google };
-    },
-    openExternal: (url) => shell.openExternal(url),
   });
 
   // ── Expired free trial (toaster policy Phase 0) ─────────────────────────
@@ -786,7 +778,7 @@ export function initializeIpcHandlers(appState: AppState): void {
       // A trial user who saved a free (Standard) key, or whose licence was
       // revoked during the trial, skips endExpiredTrialRuntime's clean-up.
       try { standDownIfNoPro('trial ended'); } catch { /* best effort; the read-time checks still hold */ }
-      if (decision.wipe && !proCannotBeRead() && !expiryWipeAttempted.has(trialId)) {
+      if (decision.wipe && !isProOrTrialActive() && !proCannotBeRead() && !expiryWipeAttempted.has(trialId)) {
         expiryWipeAttempted.add(trialId);
         // What there was to remove, read before the wipe. A user on their own
         // AI keys gets no "Trial ended" card (resolveExpiredTrial), so without
@@ -1156,7 +1148,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         if (modelId.startsWith('openrouter/')) return has(cm.getOpenrouterApiKey());
         // Above the gemini/groq/openai/claude/deepseek lines for the reason
         // providerFamily() gives — all five would otherwise claim a Fluxion id.
-        if (modelId.startsWith('fluxion/')) return has(cm.getFluxionApiKey());
+        if (modelId.startsWith('fluxion/')) return false;
         // Above the vendor lines for the reason providerFamily() gives.
         if (modelId.startsWith('agentrouter/')) return has(cm.getAgentRouterApiKey());
         // Above the vendor lines for the reason providerFamily() gives. Gated on
@@ -1194,7 +1186,6 @@ export function initializeIpcHandlers(appState: AppState): void {
       const openrouterFallbackModel: string | null = cm.getPreferredModel?.('openrouter') || null;
       // Same contract: stored fully prefixed (`fluxion/<model>`), the form
       // modelAvailable() classifies. Do not re-prefix.
-      const fluxionFallbackModel: string | null = cm.getPreferredModel?.('fluxion') || null;
       // Stored prefixed like the two above. Unlike them it has a default when
       // the user never promoted one: AGENTROUTER_DEFAULT_MODEL (the fastest
       // model), and either is swapped for a catalogue entry when the fetched
@@ -1277,7 +1268,6 @@ export function initializeIpcHandlers(appState: AppState): void {
         // renderer, but never consulted here, so a Fluxion-only user whose
         // default went stale fell through to `allProviders.find(...)` -> null and
         // was told "No AI providers configured" while holding a working key.
-        : (fluxionFallbackModel && modelAvailable(fluxionFallbackModel)) ? fluxionFallbackModel
         // AgentRouter earns a rung for Fluxion's reason, with the default above.
         : modelAvailable(agentrouterFallbackModel) ? agentrouterFallbackModel
         // 9Router earns a rung on the same evidence, and it is the cheap kind
@@ -1592,7 +1582,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         const { LicenseManager } = require('../premium/electron/services/LicenseManager');
         premium = LicenseManager.getInstance().isPremium();
       } catch { /* premium module absent — treat as not premium */ }
-      if (!premium && !proCannotBeRead()) clearActiveModeOnLicenseLoss();
+      if (!premium && !isProOrTrialActive() && !proCannotBeRead()) clearActiveModeOnLicenseLoss();
       if (!opts.orphan) funnelTelemetry.track('trial_expired', { reason: endedBy });
     } catch (e: any) {
       console.warn('[IPC] endExpiredTrialRuntime failed:', e?.message);
@@ -2180,19 +2170,21 @@ export function initializeIpcHandlers(appState: AppState): void {
       // before removing the local license file. Must be awaited.
       await LicenseManager.getInstance().deactivate();
       // Auto-disable knowledge mode when license is removed
-      try {
-        const orchestrator = appState.getKnowledgeOrchestrator();
-        if (orchestrator) {
-          orchestrator.setKnowledgeMode(false);
-          console.log('[IPC] Knowledge mode auto-disabled due to license deactivation');
+      if (!isProOrTrialActive()) {
+        try {
+          const orchestrator = appState.getKnowledgeOrchestrator();
+          if (orchestrator) {
+            orchestrator.setKnowledgeMode(false);
+            console.log('[IPC] Knowledge mode auto-disabled due to license deactivation');
+          }
+        } catch (e) {
+          /* ignore */
         }
-      } catch (e) {
-        /* ignore */
+        // The user removed the licence themselves: no notice about it.
+        clearActiveModeOnLicenseLoss({ notice: false });
       }
-      // Notify all windows so the license UI (ProGate, settings) refreshes immediately.
-      // The user removed the licence themselves: no notice about it.
-      clearActiveModeOnLicenseLoss({ notice: false });
       proWatch.check();
+      // Notify all windows so the license UI (ProGate, settings) refreshes immediately.
       BrowserWindow.getAllWindows().forEach((win) => {
         if (!win.isDestroyed())
           win.webContents.send('license-status-changed', { isPremium: false });
@@ -13048,13 +13040,12 @@ export function initializeIpcHandlers(appState: AppState): void {
       // buildSttProvider fell through to GoogleSTT — which, with no service
       // account, meant transcription simply stopped mid-meeting with a console
       // warning and no user-visible cause.
-      // Turning the provider off explicitly puts the user in the ordinary "no
-      // speech provider configured" state, which the UI already explains.
+      // Switch to the default local provider when the NVIDIA key is cleared.
       // Only on CLEAR: setting or rotating a key must not touch the selection.
       const sttWasNvidia = !normalizedKey && cm.getSttProvider() === 'nvidia_nim';
       if (sttWasNvidia) {
-        cm.setSttProvider('none');
-        console.log('[IPC] NVIDIA key cleared while it was the speech provider — speech provider set to none');
+        cm.setSttProvider('local-whisper');
+        console.log('[IPC] NVIDIA speech key cleared — speech provider set to local-whisper');
       }
 
       await appState.reconfigureSttProvider();
@@ -13065,8 +13056,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         broadcastCredentialsChanged();
       }
       triggerLiveCatalogRefresh('nvidia_nim', normalizedKey);
-      // Reported back so Settings can say WHY speech switched off, rather than
-      // the user discovering it later in a meeting.
+      // Tell Settings why the speech provider changed.
       return notOnDisk(normalizedKey, saved) ?? { success: true, sttProviderCleared: sttWasNvidia };
     } catch (error: any) { return { success: false, error: error.message }; }
   });
@@ -13136,119 +13126,6 @@ export function initializeIpcHandlers(appState: AppState): void {
       // Reported so Settings can say WHY retrieval changed, instead of the user
       // discovering a degraded corpus later.
       return { success: true, retrievalDeactivated };
-    } catch (error: any) { return { success: false, error: error.message }; }
-  });
-
-  /**
-   * Fluxion takes a key AND a protocol, because the protocol is a property of
-   * the key's group that the key does not expose. They are written together so
-   * a client can never be built for the protocol the user did not choose.
-   *
-   * Deliberately SHORTER than the OpenRouter handler above: Fluxion is
-   * chat-only, so there is no hosted-retrieval coupling to sample before the
-   * write, nothing to await, and no `retrievalDeactivated` to report.
-   */
-  safeHandle('set-fluxion-config', async (_, config: { apiKey?: string; protocol?: 'openai' | 'anthropic' }) => {
-    try {
-      const { CredentialsManager } = require('./services/CredentialsManager');
-      const cm = CredentialsManager.getInstance();
-      // OMITTED and EMPTY mean different things, and conflating them would make
-      // the protocol selector delete the user's key. `undefined` = "leave the
-      // key alone, I am only changing the protocol"; `''` = an explicit clear
-      // from the trash button. Same distinction LiteLLM's handler draws with
-      // its `requestedKey.trim() || prevKey`.
-      const storedKey = cm.getFluxionApiKey() || '';
-      const keyOmitted = config?.apiKey === undefined;
-      const normalizedKey = keyOmitted ? storedKey : (config?.apiKey || '').trim();
-      const keyChanged = storedKey !== normalizedKey;
-
-      // AUTO-DETECT unless the caller names a protocol explicitly. The group a
-      // key belongs to decides which endpoint it may use, and nothing in the key
-      // reveals it — so this used to be a manual toggle the user had to get
-      // right from information they did not have, and getting it wrong produced
-      // a 403 that reads like a dead key. One probe answers it; see
-      // detectFluxionProtocol for the measured rule and why it costs at most one
-      // 1-token completion. Skipped when the key is being CLEARED (nothing to
-      // probe) and when the caller passes a protocol (the escape hatch).
-      let protocol: 'openai' | 'anthropic';
-      let detecting = false;
-      if (config?.protocol === 'openai' || config?.protocol === 'anthropic') {
-        protocol = config.protocol;               // explicit escape hatch wins
-      } else if (!normalizedKey) {
-        protocol = 'openai';                      // clearing: nothing to probe
-      } else {
-        // Save NOW on the universal protocol, detect in the BACKGROUND.
-        //
-        // A probe costs a full TTFT and cannot be made cheaper: Fluxion withholds
-        // response headers until it has content (measured — hdr == firstToken on
-        // every run), so there is no early status to read. Awaiting it made
-        // saving a key take 4-21s depending on the group, to confirm a value
-        // that is already right almost every time: 'openai' is the only protocol
-        // observed to work on every group tested.
-        //
-        // So the save returns immediately and detection corrects the stored value
-        // only if it disagrees, broadcasting so the card re-reads. Worst case a
-        // user on an Anthropic-only group sends one request on the wrong protocol
-        // and gets the actionable 403 — a far better trade than making every save
-        // wait on a probe.
-        protocol = cm.getFluxionProtocol() || 'openai';
-        detecting = true;
-      }
-      const protocolChanged = cm.getFluxionProtocol() !== protocol;
-
-      // Same degraded-store rule as the OpenRouter handler: stop BEFORE the live
-      // client is touched, or chat works this session against a key that is gone
-      // after the next restart while the card reads "Saved".
-      const saved = cm.setFluxionApiKey(normalizedKey);
-      if (saved === false) {
-        return {
-          success: false,
-          error: 'credential_store_degraded',
-          message: 'Could not save the key. Your credential store is unavailable this session.',
-        };
-      }
-      // Checked like the key write above: setFluxionProtocol carries the same
-      // refuseWhileDegraded guard, and dropping its refusal would leave the live
-      // client on the new protocol while disk kept the old one.
-      if (cm.setFluxionProtocol(protocol) === false) {
-        return {
-          success: false,
-          error: 'credential_store_degraded',
-          message: 'Could not save the API format. Your credential store is unavailable this session.',
-        };
-      }
-      appState.processingHelper.getLLMHelper().setFluxionConfig(normalizedKey, protocol);
-
-      appState.getIntelligenceManager().resetEngine();
-      appState.getIntelligenceManager().initializeLLMs();
-      if (keyChanged || protocolChanged) {
-        await refreshRuntimeDefaultIfUnavailable();
-        broadcastCredentialsChanged();
-      }
-      triggerLiveCatalogRefresh('fluxion', normalizedKey);
-      if (detecting) {
-        // Deliberately not awaited. Errors are swallowed: a failed probe leaves
-        // the stored value alone, which is the universal protocol.
-        void (async () => {
-          try {
-            const { detectFluxionProtocol } = require('./utils/modelFetcher');
-            const found = await detectFluxionProtocol(normalizedKey);
-            // About THIS key only: a key saved or removed while the probe ran (up to
-            // 21 s) keeps its own format, and the live client is not given this one back.
-            if ((cm.getFluxionApiKey() || '') !== normalizedKey) return;
-            if (found && found !== cm.getFluxionProtocol()) {
-              cm.setFluxionProtocol(found);
-              appState.processingHelper.getLLMHelper().setFluxionConfig(normalizedKey, found);
-              broadcastCredentialsChanged();
-              console.log(`[IPC] Fluxion protocol detected as ${found} — corrected in the background`);
-            }
-          } catch { /* best-effort: the stored protocol stands */ }
-        })();
-      }
-
-      // Reported so the card can say which format is in use instead of showing
-      // a control the user has to reason about.
-      return { success: true, protocol, protocolDetected: detecting };
     } catch (error: any) { return { success: false, error: error.message }; }
   });
 
@@ -14061,7 +13938,7 @@ export function initializeIpcHandlers(appState: AppState): void {
             console.log(
               '[IPC] set-natively-api-key: key cleared — natively_api Pro license deactivated.',
             );
-            clearActiveModeOnLicenseLoss();
+            if (!isProOrTrialActive()) clearActiveModeOnLicenseLoss();
             BrowserWindow.getAllWindows().forEach((win) => {
               if (!win.isDestroyed())
                 win.webContents.send('license-status-changed', { isPremium: false });
@@ -15326,7 +15203,7 @@ export function initializeIpcHandlers(appState: AppState): void {
       //
       // Only a trial's data: who bought Pro while it ran (a licence leaves the trial
       // running) ends the trial here, and keeps the licence, the mode and the résumé.
-      const keepsPro = isLicensed() || proCannotBeRead();
+      const keepsPro = isProOrTrialActive() || isLicensed() || proCannotBeRead();
       const wiped = keepsPro ? { success: true, failed: [] as string[] } : wipeTrialProfileData();
       if (!wiped.success) {
         console.warn('[IPC] trial:end-byok: wipe incomplete:', wiped.failed.join(', '), opts?.force ? '(ending anyway)' : '');
@@ -15758,10 +15635,8 @@ export function initializeIpcHandlers(appState: AppState): void {
         hasDeepseekKey: hasKey(creds.deepseekApiKey),
         hasNvidiaNimKey: hasKey(creds.nvidiaNimApiKey),
         hasOpenrouterKey: hasKey(creds.openrouterApiKey),
-        hasFluxionKey: hasKey(creds.fluxionApiKey),
         // Config, not a secret: Settings must prefill the protocol selector, and
         // a wrong-but-invisible protocol is the failure this setting exists to stop.
-        fluxionProtocol: creds.fluxionProtocol === 'anthropic' ? 'anthropic' : 'openai',
         hasAgentRouterKey: hasKey(creds.agentrouterApiKey),
         hasLitellmBaseURL: hasKey(creds.litellmBaseURL),
         hasNinerouterBaseURL: hasKey(creds.ninerouterBaseURL),
@@ -15781,7 +15656,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         // main never disagree about who is "key-less".
         hasOwnAiKey: hasOwnAiKey(creds, { codexReady: codexRouteReady() }),
         googleServiceAccountPath: creds.googleServiceAccountPath || null,
-        sttProvider: creds.sttProvider || 'none',
+        sttProvider: CredentialsManager.getInstance().getSttProvider(),
         nvidiaNimSttModel: creds.nvidiaNimSttModel || 'nemotron-asr-streaming',
         groqSttModel: creds.groqSttModel || 'whisper-large-v3-turbo',
         // Resolved, not raw: a stored id the catalogue has since dropped reads
@@ -15833,7 +15708,6 @@ export function initializeIpcHandlers(appState: AppState): void {
             ? undefined
             : creds.nvidia_nimPreferredModel || undefined,
         openrouterPreferredModel: creds.openrouterPreferredModel || undefined,
-        fluxionPreferredModel: creds.fluxionPreferredModel || undefined,
         agentrouterPreferredModel: creds.agentrouterPreferredModel || undefined,
         // Stored prefixed (`litellm/<model>`) — see StoredCredentials.litellmPreferredModel.
         litellmPreferredModel: creds.litellmPreferredModel || undefined,
@@ -15852,8 +15726,6 @@ export function initializeIpcHandlers(appState: AppState): void {
         hasDeepseekKey: false,
         hasNvidiaNimKey: false,
         hasOpenrouterKey: false,
-        hasFluxionKey: false,
-        fluxionProtocol: 'openai',
         hasAgentRouterKey: false,
         hasLitellmBaseURL: false,
         litellmBaseURL: null,
@@ -15867,7 +15739,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         ninerouterModelMeta: {},
         hasNativelyKey: false,
         googleServiceAccountPath: null,
-        sttProvider: 'none',
+        sttProvider: 'local-whisper',
         groqSttModel: 'whisper-large-v3-turbo',
         nvidiaNimSttModel: 'nemotron-asr-streaming',
         sttModels: { deepgram: 'nova-3', openai: 'gpt-live-transcribe' },
@@ -15900,7 +15772,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'fetch-provider-models',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey: string) => {
       try {
         // Fall back to stored key if no key was explicitly provided
         let key = apiKey?.trim();
@@ -15914,7 +15786,6 @@ export function initializeIpcHandlers(appState: AppState): void {
           else if (provider === 'deepseek') key = cm.getDeepseekApiKey();
           else if (provider === 'nvidia_nim') key = cm.getNvidiaNimApiKey();
           else if (provider === 'openrouter') key = cm.getOpenrouterApiKey();
-          else if (provider === 'fluxion') key = cm.getFluxionApiKey();
           else if (provider === 'agentrouter') key = cm.getAgentRouterApiKey();
           else if (provider === 'opencode') key = cm.getOpencodeApiKey();
         }
@@ -15994,7 +15865,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'set-provider-preferred-model',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => {
       try {
         const { CredentialsManager } = require('./services/CredentialsManager');
         CredentialsManager.getInstance().setPreferredModel(provider, modelId);
@@ -17163,7 +17034,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'test-llm-connection',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey?: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey?: string) => {
       console.log(`[IPC] Received test-llm-connection request for provider: ${provider}`);
       try {
         if (!apiKey || !apiKey.trim()) {
@@ -17176,7 +17047,6 @@ export function initializeIpcHandlers(appState: AppState): void {
           else if (provider === 'deepseek') apiKey = creds.getDeepseekApiKey();
           else if (provider === 'nvidia_nim') apiKey = creds.getNvidiaNimApiKey();
           else if (provider === 'openrouter') apiKey = creds.getOpenrouterApiKey();
-          else if (provider === 'fluxion') apiKey = creds.getFluxionApiKey();
           else if (provider === 'agentrouter') apiKey = creds.getAgentRouterApiKey();
           else if (provider === 'opencode') apiKey = creds.getOpencodeApiKey();
         }
@@ -17370,28 +17240,6 @@ export function initializeIpcHandlers(appState: AppState): void {
           // bogus-key requests both return 401 {"error":{"code":401}}, so a 200
           // is real evidence the credential works.
           response = await axios.get('https://openrouter.ai/api/v1/key', {
-            headers: { Authorization: `Bearer ${apiKey}` },
-            timeout: 15000,
-          });
-        }
-        else if (provider === 'fluxion') {
-          // GET /v1/models, NOT a chat completion — the same reasoning as the
-          // OpenRouter leg above. Fluxion's model list is GROUP-SCOPED, so a 200
-          // proves the key is valid AND tells us nothing model-specific can
-          // break the probe: no ladder, no classifier, no entitlement guesswork,
-          // and nothing for a model retirement to invalidate the way the Groq
-          // and NVIDIA legs were.
-          //
-          // Bearer is correct for BOTH protocols. Verified live 2026-09-17: the
-          // gateway advertises `Authorization` (Bearer), `x-api-key` and
-          // `x-goog-api-key` on every route, so this probe works for a Claude-
-          // group key even though that key's CHAT traffic goes to /v1/messages.
-          //
-          // Also verified live: unauthenticated returns 401 API_KEY_REQUIRED and
-          // a bogus key returns 401 INVALID_API_KEY, so a 200 is real evidence.
-          // Those two codes are distinct, which is why the catch below reports
-          // them separately instead of one generic failure.
-          response = await axios.get('https://fluxionai.world/v1/models', {
             headers: { Authorization: `Bearer ${apiKey}` },
             timeout: 15000,
           });
@@ -19682,69 +19530,7 @@ export function initializeIpcHandlers(appState: AppState): void {
     return { success: true };
   });
 
-  // ==========================================
-  // Calendar Integration Handlers
-  // ==========================================
-
-  safeHandle('calendar-connect', async () => {
-    try {
-      const { CalendarManager } = require('./services/CalendarManager');
-      await CalendarManager.getInstance().startAuthFlow();
-      return { success: true };
-    } catch (error: any) {
-      console.error('Calendar auth error:', error);
-      return { success: false, error: error.message };
-    }
-  });
-
-  safeHandle('calendar-disconnect', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    await CalendarManager.getInstance().disconnect();
-    return { success: true };
-  });
-
-  safeHandle('get-calendar-status', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    return CalendarManager.getInstance().getConnectionStatus();
-  });
-
-  safeHandle('get-upcoming-events', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    return CalendarManager.getInstance().getUpcomingEvents();
-  });
-
-  // Every calendar source this platform offers (Google, Outlook, Apple Calendar
-  // on macOS, a calendar link), with where each stands, for Settings › Calendar.
-  safeHandle('calendar-get-sources', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    return CalendarManager.getInstance().getSourceStatuses();
-  });
-
-  // Connects one source. `input` is the pasted link for 'ics'. Answers a
-  // sentence written for the row when it did not connect, never a code.
-  safeHandle('calendar-source-connect', async (_, id: unknown, input?: unknown) => {
-    if (id !== 'google' && id !== 'outlook' && id !== 'apple' && id !== 'ics') return { success: false };
-    if (input !== undefined && (typeof input !== 'string' || input.length > 4096)) return { success: false };
-    const { CalendarManager } = require('./services/CalendarManager');
-    const error = await CalendarManager.getInstance().connectSource(id, input);
-    return error ? { success: false, error } : { success: true };
-  });
-
-  safeHandle('calendar-source-disconnect', async (_, id: unknown) => {
-    if (id !== 'google' && id !== 'outlook' && id !== 'apple' && id !== 'ics') return { success: false };
-    const { CalendarManager } = require('./services/CalendarManager');
-    await CalendarManager.getInstance().disconnectSource(id);
-    return { success: true };
-  });
-
-  // The calendars whose events sync (ticked in Google Calendar), for Settings → Calendar.
-  safeHandle('calendar-get-synced-calendars', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    return CalendarManager.getInstance().getSyncedCalendars();
-  });
-
-  // Meeting detection (Settings › Calendar): offer to start Natively when a call
-  // begins, and read which meeting tab the user is in. Unset = on.
+  // Meeting detection: offer to start when a call begins, and read which meeting tab the user is in. Unset = on.
   safeHandle('get-meeting-detection-enabled', async () => SettingsManager.getInstance().get('meetingDetectionEnabled') ?? true);
   safeHandle('set-meeting-detection-enabled', async (_, on: boolean) => {
     if (typeof on !== 'boolean') return { success: false };
@@ -19778,23 +19564,8 @@ export function initializeIpcHandlers(appState: AppState): void {
   });
   // The offer on screen now, for a launcher that (re)loads while one is up.
   safeHandle('meeting-offer:current', async () => require('./services/meetingDetection/wireMeetingDetection').getMeetingOffers()?.view() ?? null);
-  // Calendar reminder lead time (Settings › Calendar): 1, 2 or 5 minutes, or
-  // 0 = Off. Unset = 2. The pending reminders are re-planned at once.
-  safeHandle('get-calendar-reminder-minutes', async () => {
-    const { reminderMinutes } = require('./services/meetingDetection/meetingOffer');
-    return reminderMinutes(SettingsManager.getInstance().get('calendarReminderMinutes'));
-  });
-  safeHandle('set-calendar-reminder-minutes', async (_, minutes: number) => {
-    const { REMINDER_SETTING_CHOICES } = require('./services/meetingDetection/meetingOffer');
-    if (!REMINDER_SETTING_CHOICES.includes(minutes)) return { success: false };
-    if (!SettingsManager.getInstance().set('calendarReminderMinutes', minutes)) return { success: false, error: 'settings_store_degraded' };
-    try { require('./services/CalendarManager').CalendarManager.getInstance().rescheduleReminders(); } catch { /* next refresh applies it */ }
-    return { success: true };
-  });
 
-  // End meetings automatically when the call ends (Settings › Calendar, next to
-  // Detect meetings). Unset = on. Read at each meeting start, so a change
-  // applies from the next meeting.
+  // End meetings automatically when the call ends. Unset = on. Read at each meeting start.
   safeHandle('get-meeting-auto-stop-enabled', async () => SettingsManager.getInstance().get('meetingAutoStopEnabled') ?? true);
   safeHandle('set-meeting-auto-stop-enabled', async (_, on: boolean) => {
     if (typeof on !== 'boolean') return { success: false };
@@ -19909,23 +19680,9 @@ export function initializeIpcHandlers(appState: AppState): void {
     const event = meta?.calendarEvent;
     const title = typeof meta?.title === 'string' && meta.title.trim() ? meta.title.trim()
       : typeof event?.title === 'string' && event.title.trim() ? event.title.trim() : null;
-    const attendees: Array<{ email: string; name: string | null }> = Array.isArray(event?.attendees)
-      ? event.attendees
-        .filter((a: any) => a && typeof a.email === 'string' && a.email)
-        .map((a: any) => ({ email: a.email, name: typeof a.name === 'string' && a.name.trim() ? a.name.trim() : null }))
-      : [];
-    let selfEmail: string | null = null;
-    try {
-      const { CalendarManager } = require('./services/CalendarManager');
-      selfEmail = CalendarManager.getInstance().getConnectionStatus()?.email ?? null;
-    } catch { /* no calendar */ }
-    let speakers = { me: 'You', them: 'Them' };
-    try {
-      const { calendarSpeakerLabels } = require('./services/calendar/calendarSessionMatch');
-      const labels = calendarSpeakerLabels(event, appState.getCurrentUserName?.() ?? undefined);
-      // A first name for the other side only in a two-person call; "You" stays "You".
-      if (labels?.speaker_1 && attendees.length === 2) speakers = { me: 'You', them: labels.speaker_1 };
-    } catch { /* the plain names */ }
+    const attendees: Array<{ email: string; name: string | null }> = [];
+    const selfEmail: string | null = null;
+    const speakers = { me: 'You', them: 'Them' };
     return {
       live: true,
       title,
@@ -19962,80 +19719,6 @@ export function initializeIpcHandlers(appState: AppState): void {
     if (next) meta.title = next;
     else delete meta.title;
     return { success: true, title: next || null };
-  });
-  // The event popover's "Link a different event": the calendar's events around now.
-  safeHandle('live-notes:calendar-candidates', async () => {
-    if (!appState.getIsMeetingActive()) return [];
-    try {
-      const { CalendarManager } = require('./services/CalendarManager');
-      const { toEventSnapshot } = require('./services/calendar/calendarSessionMatch');
-      const now = Date.now();
-      const events = await CalendarManager.getInstance().getEventsBetween(now - 3 * 60 * 60_000, now + 60 * 60_000);
-      return events
-        .filter((e: any) => e.selfResponse !== 'declined')
-        .sort((a: any, b: any) => Math.abs(Date.parse(a.startTime) - now) - Math.abs(Date.parse(b.startTime) - now))
-        .slice(0, 8)
-        .map((e: any) => {
-          const snap = toEventSnapshot(e, 'user');
-          return { id: snap.id, title: snap.title, startTime: snap.startTime, endTime: snap.endTime, people: Array.isArray(snap.attendees) ? snap.attendees.length : 0 };
-        });
-    } catch (error: any) {
-      console.error('[IPC] live-notes:calendar-candidates failed:', error?.message);
-      return [];
-    }
-  });
-  // Link the running meeting to an event the user picked (or none). The title
-  // follows the event unless the user typed one.
-  safeHandle('live-notes:link-event', async (_event, input: { eventId?: unknown; keepTitle?: unknown }) => {
-    if (!appState.getIsMeetingActive()) return { success: false };
-    const eventId = input?.eventId;
-    const meta = liveMeta(true);
-    const oldEventTitle = typeof meta.calendarEvent?.title === 'string' ? meta.calendarEvent.title : null;
-    const titleFollowsEvent = !meta.title || meta.title === oldEventTitle;
-    if (eventId === null) {
-      delete meta.calendarEventId;
-      delete meta.calendarEvent;
-      meta.source = 'manual';
-      if (titleFollowsEvent) delete meta.title;
-      return { success: true };
-    }
-    if (typeof eventId !== 'string' || !eventId) return { success: false };
-    try {
-      const { CalendarManager } = require('./services/CalendarManager');
-      const { toEventSnapshot } = require('./services/calendar/calendarSessionMatch');
-      const now = Date.now();
-      // Looked up again here rather than trusting the renderer's copy.
-      const event = (await CalendarManager.getInstance().getEventsBetween(now - 3 * 60 * 60_000, now + 60 * 60_000)).find((e: any) => e.id === eventId);
-      if (!event || !appState.getIsMeetingActive()) return { success: false };
-      meta.calendarEventId = event.id;
-      meta.calendarEvent = toEventSnapshot(event, 'user');
-      meta.source = 'calendar';
-      if (titleFollowsEvent) meta.title = event.title;
-      return { success: true };
-    } catch (error: any) {
-      console.error('[IPC] live-notes:link-event failed:', error?.message);
-      return { success: false };
-    }
-  });
-  // Add or remove a person on the linked event, for this meeting only (the
-  // notes' people; the calendar itself is never written).
-  safeHandle('live-notes:set-attendees', async (_event, input: { add?: unknown; remove?: unknown }) => {
-    if (!appState.getIsMeetingActive()) return { success: false };
-    const meta = liveMeta(false);
-    const event = meta?.calendarEvent;
-    if (!event || !Array.isArray(event.attendees)) return { success: false };
-    const add = typeof input?.add === 'string' ? input.add.trim().toLowerCase() : '';
-    const remove = typeof input?.remove === 'string' ? input.remove.trim().toLowerCase() : '';
-    if (add) {
-      if (!/^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/.test(add) || add.length > 254) return { success: false, error: 'invalid_email' };
-      if (!event.attendees.some((a: any) => typeof a?.email === 'string' && a.email.toLowerCase() === add)) {
-        event.attendees = [...event.attendees, { email: add }];
-      }
-    }
-    if (remove) {
-      event.attendees = event.attendees.filter((a: any) => !(typeof a?.email === 'string' && a.email.toLowerCase() === remove));
-    }
-    return { success: true };
   });
   safeOn('live-notes:set-text', (_event, text: unknown) => {
     if (typeof text !== 'string') return;
@@ -20172,12 +19855,6 @@ export function initializeIpcHandlers(appState: AppState): void {
     return res;
   });
 
-  safeHandle('calendar-refresh', async () => {
-    const { CalendarManager } = require('./services/CalendarManager');
-    const fresh = await CalendarManager.getInstance().refreshState();
-    return { success: true, fresh };
-  });
-
   // ==========================================
   // Follow-up Email Handlers
   // ==========================================
@@ -20237,61 +19914,7 @@ export function initializeIpcHandlers(appState: AppState): void {
     }
   });
 
-  safeHandle('get-calendar-attendees', async (_, eventId: string) => {
-    try {
-      // The snapshot a meeting kept of its event first: the calendar API only
-      // lists events that haven't ended, and a follow-up is written after.
-      const kept = DatabaseManager.getInstance().getCalendarEventSnapshot(eventId);
-      let attendees: any[] | undefined = kept?.attendees;
-      if (!attendees) {
-        const { CalendarManager } = require('./services/CalendarManager');
-        const events = await CalendarManager.getInstance().getUpcomingEvents();
-        attendees = events?.find((e: any) => e.id === eventId)?.attendees;
-      }
-      return (attendees ?? [])
-        .map((a: any) => ({
-          email: a.email,
-          // CalendarManager stores the display name as `name`.
-          name: a.name || a.email?.split('@')[0] || '',
-        }))
-        .filter((a: any) => a.email);
-    } catch (error: any) {
-      console.error('Error getting calendar attendees:', error);
-      return [];
-    }
-  });
-
-  // The calendar events a saved meeting could have been: those overlapping it,
-  // from an hour before it started to half an hour after it ended. The meeting
-  // notes offer them when the link at start was ambiguous, missing or wrong.
-  const meetingCalendarWindow = (meetingId: string) => {
-    const times = DatabaseManager.getInstance().getMeetingTimes(meetingId);
-    if (!times || !times.startMs) return null;
-    return { from: times.startMs - 60 * 60_000, to: times.startMs + times.durationMs + 30 * 60_000, startMs: times.startMs };
-  };
-
-  safeHandle('meeting-calendar-candidates', async (_, meetingId: string) => {
-    try {
-      if (typeof meetingId !== 'string' || !meetingId) return [];
-      const window = meetingCalendarWindow(meetingId);
-      if (!window) return [];
-      const { CalendarManager } = require('./services/CalendarManager');
-      const events = await CalendarManager.getInstance().getEventsBetween(window.from, window.to);
-      const { toEventSnapshot } = require('./services/calendar/calendarSessionMatch');
-      // Nearest start first: the likeliest answer leads.
-      return events
-        .filter((e: any) => e.selfResponse !== 'declined')
-        .sort((a: any, b: any) => Math.abs(Date.parse(a.startTime) - window.startMs) - Math.abs(Date.parse(b.startTime) - window.startMs))
-        .slice(0, 8)
-        .map((e: any) => toEventSnapshot(e, 'user'));
-    } catch (error: any) {
-      console.error('[IPC] meeting-calendar-candidates failed:', error?.message);
-      return [];
-    }
-  });
-
-  // When the recording ran, so the notes' calendar menu can show which events it
-  // overlapped. The renderer's meeting.date is when the notes were saved.
+  // When the recording ran.
   safeHandle('meeting-recording-span', async (_, meetingId: string) => {
     try {
       if (typeof meetingId !== 'string' || !meetingId) return null;
@@ -20301,61 +19924,6 @@ export function initializeIpcHandlers(appState: AppState): void {
     } catch (error: any) {
       console.error('[IPC] meeting-recording-span failed:', error?.message);
       return null;
-    }
-  });
-
-  safeHandle('meeting-set-calendar-event', async (_, { meetingId, eventId }: { meetingId: string; eventId: string | null }) => {
-    try {
-      if (typeof meetingId !== 'string' || !meetingId) return { success: false };
-      const db = DatabaseManager.getInstance();
-      const { CalendarManager } = require('./services/CalendarManager');
-      const { toEventSnapshot } = require('./services/calendar/calendarSessionMatch');
-      const before = db.getMeetingDetails(meetingId);
-      let ok: boolean;
-      let snapshot: any = null;
-      if (eventId === null) {
-        ok = db.setMeetingCalendarEvent(meetingId, null);
-      } else {
-        // Looked up again here rather than trusting the renderer's copy.
-        const window = meetingCalendarWindow(meetingId);
-        if (!window || typeof eventId !== 'string') return { success: false };
-        const event = (await CalendarManager.getInstance().getEventsBetween(window.from, window.to)).find((e: any) => e.id === eventId);
-        if (!event) return { success: false };
-        snapshot = toEventSnapshot(event, 'user');
-        ok = db.setMeetingCalendarEvent(meetingId, snapshot);
-      }
-
-      // The speaker names came from the old link (a 1:1's other attendee). If
-      // the user never changed them, they follow the new one, notes included,
-      // the same way a rename does; "Not a calendar meeting" keeps only "me".
-      // A rename the user made is theirs and stays.
-      if (ok && before && isIntelligenceFlagEnabled('speakerLabelsV1')) {
-        try {
-          const { relinkSpeakerLabels } = require('./services/calendar/calendarSessionMatch');
-          const next = relinkSpeakerLabels(
-            (before.detailedSummary as any)?.speakerLabels,
-            before.calendarEvent,
-            snapshot,
-            CalendarManager.getInstance().getConnectionStatus()?.name,
-          );
-          if (next) {
-            const { SpeakerLabelService } = require('./services/meeting/SpeakerLabelService');
-            const svc = new SpeakerLabelService();
-            db.updateSpeakerLabels(meetingId, next, (d: any) => svc.applyRenamesToSummary(d, d?.speakerLabels, next));
-          }
-        } catch (e: any) {
-          console.warn('[IPC] meeting-set-calendar-event: speaker names not moved:', e?.message);
-        }
-      }
-      if (ok) {
-        // The invite's people are who the meeting was with (People view).
-        try { reindexOrganisePeople(meetingId); } catch { /* re-read later */ }
-        BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('meetings-updated'); });
-      }
-      return { success: ok };
-    } catch (error: any) {
-      console.error('[IPC] meeting-set-calendar-event failed:', error?.message);
-      return { success: false };
     }
   });
 
@@ -23001,50 +22569,6 @@ export function initializeIpcHandlers(appState: AppState): void {
   // Phone Mirror — stream live AI responses to a paired phone over WS.
   // -----------------------------------------------------------------------
 
-  // Push status updates to the renderer whenever the service starts/stops
-  // or a phone connects/disconnects. Idempotent — multiple windows can listen.
-  //
-  // WINDOWS LEAK HARDENING (2026-07-11): the launcher renderer only consumes the
-  // boolean flags of PhoneMirrorInfo (extensionConnected → auto-dismiss the
-  // browser-extension onboarding toaster). It does NOT need the heavy fields
-  // (qrDataUrl base64 PNG, phone/ext tokens, url). Sending the full payload to
-  // the launcher on every status change — and re-sending identical payloads when
-  // the companion reconnects/flaps — pushes large serialized IPC messages into a
-  // renderer that, on a software-composited Windows box, may already be behind on
-  // paint. So for the launcher we (a) send ONLY the small flag subset, and
-  // (b) drop no-op repeats (same flags = no send). The Settings window still gets
-  // the full payload (it renders the QR + pairing UI).
-  let lastLauncherPhoneStatusKey = '';
-  PhoneMirrorService.getInstance().onStatusChange((info) => {
-    const launcherInfo = {
-      running: (info as any)?.running,
-      enabled: (info as any)?.enabled,
-      clients: (info as any)?.clients,
-      extensionConnected: (info as any)?.extensionConnected,
-      // A number, not a payload: ends Companion's pairing countdown on a Re-pair,
-      // which changes none of the flags above (PhoneMirrorService /pair).
-      extPairedAt: (info as any)?.extPairedAt,
-    };
-    const key = JSON.stringify(launcherInfo);
-    if (key !== lastLauncherPhoneStatusKey) {
-      lastLauncherPhoneStatusKey = key;
-      const win = appState.getMainWindow();
-      if (win && !win.isDestroyed()) {
-        appState.recordNativeOomOutboundIpc(win.webContents.id, 'phone-mirror:status', [launcherInfo]);
-        win.webContents.send('phone-mirror:status', launcherInfo);
-      }
-    }
-    try {
-      const settingsWin = (appState as any).settingsWindowHelper?.getWindow?.();
-      if (settingsWin && !settingsWin.isDestroyed()) {
-        appState.recordNativeOomOutboundIpc(settingsWin.webContents.id, 'phone-mirror:status', [info]);
-        settingsWin.webContents.send('phone-mirror:status', info);
-      }
-    } catch (_) {
-      /* settings window may not exist yet */
-    }
-  });
-
   // Captured DOM from the companion extension is only meaningful when an active
   // session/overlay exists (the overlay window mounts NativelyInterface, which
   // owns window.lastCapturedDOM). Point the service at the overlay so /dom
@@ -23225,263 +22749,6 @@ export function initializeIpcHandlers(appState: AppState): void {
     console.warn('[IPC] skills:reap-stages startup hook error:', e?.message || e);
   }
 
-  safeHandle('phone-mirror:get-info', async () => {
-    return PhoneMirrorService.getInstance().snapshot();
-  });
-
-  // The one "Allow LAN access?" consent, for every handler that can bind
-  // 0.0.0.0. Binding there lets any device on the Wi-Fi connect with the
-  // pairing token, so it is a deliberate security widening, confirmed in main
-  // (a renderer must not approve it). While Undetectable is on the system
-  // dialog would show in a screen share, so the bind is refused instead.
-  const confirmLanBind = (service: PhoneMirrorService): 'allowed' | 'declined' | 'refused' => {
-    if (nativePromptsBlocked(() => appState.getUndetectable())) return 'refused';
-    const win = appState.getMainWindow() ?? undefined;
-    const lanBindDialogOptions: Electron.MessageBoxSyncOptions = {
-      type: 'warning',
-      message: 'Allow LAN access?',
-      detail:
-        'This will bind Cheat it till you make it! to 0.0.0.0:4123 so any device on this Wi-Fi network can connect with the pairing token. Continue?',
-      buttons: ['Cancel', 'Allow LAN access'],
-      defaultId: 0,
-      cancelId: 0,
-    };
-    // Electron types (options) and (parent, options) but not (undefined, options);
-    // picking the overload by parent presence leaves the runtime call unchanged.
-    const response = win
-      ? holdFreezeWatch(() => dialog.showMessageBoxSync(win, lanBindDialogOptions))
-      : holdFreezeWatch(() => dialog.showMessageBoxSync(lanBindDialogOptions));
-    if (response !== 1) return 'declined';
-    service.markLanBindDialogShown();
-    return 'allowed';
-  };
-
-  safeHandle('phone-mirror:enable', async (_, exposeOnLan?: boolean) => {
-    // Enabling with LAN on binds 0.0.0.0 just as the LAN switch does, so it
-    // needs the same consent. It used to skip it entirely.
-    const service = PhoneMirrorService.getInstance();
-    if (service.needsLanBindConfirmation(!!exposeOnLan)) {
-      const consent = confirmLanBind(service);
-      if (consent === 'refused') return { ok: false, declined: true, error: UNDETECTABLE_REFUSAL_MESSAGES.lanAccess };
-      if (consent === 'declined') return { ok: false, declined: true };
-    }
-    try {
-      return await service.start({
-        exposeOnLan: !!exposeOnLan,
-        persist: true,
-      });
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:enable error:', e);
-      return { error: e?.message || 'failed to start phone mirror' };
-    }
-  });
-
-  safeHandle('phone-mirror:disable', async () => {
-    await PhoneMirrorService.getInstance().stop({ persist: true });
-    return { success: true };
-  });
-
-  safeHandle('phone-mirror:set-lan', async (_, exposeOnLan: boolean) => {
-    const service = PhoneMirrorService.getInstance();
-    try {
-      return await service.setExposeOnLan(!!exposeOnLan);
-    } catch (e: any) {
-      // LAN exposure is a deliberate security widening — bound 0.0.0.0 lets any
-      // device on the Wi-Fi connect with the pairing token. Surface a modal
-      // confirmation; only flip the toggle if the user picks "Allow".
-      if (e?.name === 'LANBindConfirmationRequired') {
-        const consent = confirmLanBind(service);
-        if (consent === 'refused') return { ok: false, declined: true, error: UNDETECTABLE_REFUSAL_MESSAGES.lanAccess };
-        if (consent === 'declined') return { ok: false, declined: true };
-        try {
-          return await service.setExposeOnLan(!!exposeOnLan);
-        } catch (e2: any) {
-          console.error('[IPC] phone-mirror:set-lan retry error:', e2);
-          return { error: e2?.message || 'failed to update lan setting' };
-        }
-      }
-      console.error('[IPC] phone-mirror:set-lan error:', e);
-      return { error: e?.message || 'failed to update lan setting' };
-    }
-  });
-
-  safeHandle('phone-mirror:rotate-token', async () => {
-    try {
-      return await PhoneMirrorService.getInstance().rotateToken();
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:rotate-token error:', e);
-      return { error: e?.message || 'failed to rotate token' };
-    }
-  });
-
-  // Open the 60s one-click pairing window for the companion browser extension.
-  // The user clicks "Connect browser extension" in Settings → this arms the
-  // /pair endpoint → the extension's "Connect to Natively" button fetches the
-  // token. Requires Phone Mirror to be running (the /pair route lives on its
-  // HTTP server).
-  safeHandle('phone-mirror:arm-extension', async () => {
-    try {
-      const svc = PhoneMirrorService.getInstance();
-      if (!svc.isRunning()) {
-        return { error: 'Enable Phone Mirror first' };
-      }
-      return svc.armExtensionPairing();
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:arm-extension error:', e);
-      return { error: e?.message || 'failed to arm extension pairing' };
-    }
-  });
-
-  // Multi-tab picker: ask the connected extension for its open tabs so the overlay
-  // can let the user choose which one to capture.
-  safeHandle('phone-mirror:list-tabs', async () => {
-    try {
-      const tabs = await PhoneMirrorService.getInstance().listTabs();
-      return { tabs };
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:list-tabs error:', e);
-      return { tabs: [], error: e?.message || 'failed to list tabs' };
-    }
-  });
-
-  // Capture a specific tab the user picked from the multi-tab picker.
-  safeHandle('phone-mirror:capture-tab', async (_, tabId?: number) => {
-    try {
-      if (typeof tabId !== 'number') return { ok: false, reason: 'invalid tabId' };
-      return await PhoneMirrorService.getInstance().requestDomCapture({ tabId });
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:capture-tab error:', e);
-      return { ok: false, reason: e?.message || 'failed to capture tab' };
-    }
-  });
-
-  // Smart Browser Context v2 — pre-answer auto-context pull. The renderer calls
-  // this just before generating an answer; the extension auto-attaches a coding
-  // page if one is in front, otherwise resolves attached:false and the answer
-  // proceeds without browser context. Honors the user's auto-detect and
-  // auto-attach settings (see buildAutoContextRequest).
-  safeHandle('phone-mirror:request-auto-context', async () => {
-    try {
-      const request = buildAutoContextRequest(SettingsManager.getInstance().getBrowserContextSettings());
-      if (!request) {
-        return { attached: false, reason: 'disabled' };
-      }
-      const { formulaImages, unreadableFormulas, ...result } = await PhoneMirrorService.getInstance().requestAutoContext(request);
-      // Formulas the page draws with no text (#645): the extension's image of
-      // them goes to the answer that asked for this context, not to the renderer.
-      if (formulaImages?.length) void appState.handFormulaImagesToAnswer(formulaImages, unreadableFormulas ?? 0);
-      return result;
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:request-auto-context error:', e);
-      return { attached: false, reason: e?.message || 'failed to request auto context' };
-    }
-  });
-
-  // Stealth screenshot capture triggered from the phone UI.
-  // Takes a screenshot on the PC (adding it to the screenshot queue so it can
-  // be used in the next AI prompt), then broadcasts an ack so the phone shows
-  // a confirmation toast. The phone only sees a thumbnail, and only once the
-  // overlay attaches the capture (phone-mirror:attachments below).
-  safeHandle('phone-mirror:push-screenshot', async (_, screenshotPath?: string) => {
-    try {
-      const imgPath = screenshotPath || (await appState.takeScreenshot(false));
-      PhoneMirrorService.getInstance().publishAck(
-        'screenshot',
-        'Screenshot captured — queued for AI',
-      );
-      return { success: true, path: imgPath };
-    } catch (e: any) {
-      console.error('[IPC] phone-mirror:push-screenshot error:', e);
-      return { error: e?.message || 'failed to capture screenshot' };
-    }
-  });
-
-  // The overlay's attached-screenshot tray, mirrored on the phone, and the
-  // screenshots each question was sent with. The overlay owns the tray, so only
-  // its window may report it. Paths only name screenshots: nothing is read from
-  // disk here, and the phone never sees a path.
-  const phoneTrayReporters = new WeakSet<object>();
-  // While an overlay reports its tray, that tray is THE list of what goes with
-  // the next answer, the phone's photos included (see the phone chat below).
-  let overlayTrayLive = false;
-  const fromOverlayWindow = (event: any): boolean => {
-    const overlay = appState.getWindowHelper().getOverlayWindow();
-    if (!overlay || overlay.isDestroyed() || event?.sender !== overlay.webContents) return false;
-    overlayTrayLive = true;
-    if (!phoneTrayReporters.has(event.sender)) {
-      phoneTrayReporters.add(event.sender);
-      // A closed overlay has no tray and records nothing; the phone must not
-      // keep showing either.
-      event.sender.once('destroyed', () => {
-        overlayTrayLive = false;
-        try {
-          PhoneMirrorService.getInstance().setAttachments([]);
-          PhoneMirrorService.getInstance().setRecording(false);
-        } catch { /* mirror only */ }
-      });
-    }
-    return true;
-  };
-  // Previews are 480 px JPEGs, except when sharp is missing: then they are the
-  // full-size capture (megabytes), shrunk here to the same size, once per path.
-  const oversizedThumbs = new Map<string, string>();
-  const phoneThumb = (path: string, preview: unknown): string => {
-    if (typeof preview !== 'string' || !preview.startsWith('data:image/')) return '';
-    if (preview.length <= PHONE_THUMB_MAX_CHARS) return preview;
-    const cached = oversizedThumbs.get(path);
-    if (cached !== undefined) return cached;
-    let thumb = '';
-    try {
-      const image = nativeImage.createFromDataURL(preview);
-      if (!image.isEmpty()) {
-        const { width, height } = image.getSize();
-        const scale = Math.min(1, 480 / Math.max(width, height));
-        const small = image.resize({
-          width: Math.max(1, Math.round(width * scale)),
-          height: Math.max(1, Math.round(height * scale)),
-          quality: 'good',
-        });
-        thumb = 'data:image/jpeg;base64,' + small.toJPEG(72).toString('base64');
-      }
-    } catch { /* no thumbnail; the phone skips this one */ }
-    oversizedThumbs.set(path, thumb);
-    if (oversizedThumbs.size > 12) oversizedThumbs.delete(oversizedThumbs.keys().next().value as string);
-    return thumb;
-  };
-  safeOn('phone-mirror:attachments', (event, items: unknown) => {
-    if (!fromOverlayWindow(event) || !Array.isArray(items)) return;
-    try {
-      PhoneMirrorService.getInstance().setAttachments(
-        items.slice(-5).map((item: any) => {
-          const path = typeof item?.path === 'string' ? item.path : '';
-          return { path, thumb: path ? phoneThumb(path, item?.preview) : '' };
-        }),
-      );
-    } catch (e) {
-      console.warn('[PhoneMirror] attachments mirror failed:', e);
-    }
-  });
-  // The overlay's Answer button recording (it reads Stop), for the phone's chip.
-  safeOn('phone-mirror:recording', (event, active: unknown) => {
-    if (!fromOverlayWindow(event) || typeof active !== 'boolean') return;
-    try {
-      PhoneMirrorService.getInstance().setRecording(active);
-    } catch (e) {
-      console.warn('[PhoneMirror] recording mirror failed:', e);
-    }
-  });
-  safeOn('phone-mirror:images-sent', (event, id: unknown, paths: unknown) => {
-    if (!fromOverlayWindow(event) || typeof id !== 'string' || !Array.isArray(paths)) return;
-    try {
-      PhoneMirrorService.getInstance().publishSentImages(
-        id.slice(0, 80),
-        paths.filter((p): p is string => typeof p === 'string').slice(0, 5),
-      );
-    } catch (e) {
-      console.warn('[PhoneMirror] sent screenshots mirror failed:', e);
-    }
-  });
-
   // ── Smart Browser Context v2 — settings get/set ────────────────────────
   // Manual capture is always on (no flag). These drive the AUTO behaviour. The
   // resolved getter applies the documented defaults in one place (SettingsManager).
@@ -23531,498 +22798,6 @@ export function initializeIpcHandlers(appState: AppState): void {
       }
     },
   );
-
-  // Route commands sent by the phone browser back to the Electron renderer so
-  // the existing action system (global-shortcut events, chat stream) handles
-  // them without duplicating logic.
-  PhoneMirrorService.getInstance().onPhoneCommand(async (cmd) => {
-    // The overlay in every window mode, as the engine's answers
-    // (setupIntelligenceEvents). getMainWindow() is the launcher while no
-    // meeting runs: the overlay never heard of the question, kept the
-    // screenshots sent with it, and they went again with the next one; a
-    // chat open in the launcher took the answer for its own (2026-12-25).
-    const overlayWindow = appState.getWindowHelper().getOverlayWindow();
-    const win = overlayWindow && !overlayWindow.isDestroyed() ? overlayWindow : appState.getMainWindow();
-
-    if (cmd.type === 'visibility') {
-      // Show / Hide (#667): main's Toggle Visibility path, not the renderer's
-      // global-shortcut channel (Cmd/Ctrl+B is handled in main).
-      appState.setVisibilityFromPhone(cmd.visible, cmd.id);
-    } else if (cmd.type === 'action') {
-      // Re-use the same global-shortcut dispatch path the keyboard uses.
-      // This keeps phone actions identical to key-triggered stealth actions.
-      const helper = appState.getWindowHelper();
-      const sent = new Set<number>();
-      for (const w of [helper.getLauncherWindow(), helper.getOverlayWindow()]) {
-        if (!w || w.isDestroyed() || sent.has(w.id)) continue;
-        sent.add(w.id);
-        try {
-          w.webContents.send('global-shortcut', { action: cmd.action });
-        } catch {
-          // Window is tearing down; keep delivering to any other valid surface.
-        }
-      }
-    } else if (cmd.type === 'chat') {
-      // Stream a phone-initiated chat through the LLM exactly like gemini-chat-stream
-      // but without requiring a renderer event sender. Tokens are pushed directly to
-      // the phone over WebSocket; desktop renderer also receives them so both views
-      // stay in sync.
-      // myStreamId is the globally-unique correlation id (shared counter with desktop
-      // chat). myPhoneId is the phone-only supersession marker — a later phone message
-      // bumps it, a desktop message does NOT, so cross-surface false supersession can't
-      // happen (audit RC-1 / finding #2).
-      const myStreamId = ++_chatStreamId;
-      const myPhoneId = ++_phoneChatLatestId;
-      // Symmetric strip on the phone-mirror chat path (defense-in-depth; see
-      // stripEmbeddedAnswerContract for the contract-block leak rationale).
-      const message = stripEmbeddedAnswerContract(cmd.message);
-      const phoneMirror = PhoneMirrorService.getInstance();
-      const intelligenceManager = appState.getIntelligenceManager();
-      // Read before the stream is awaited. Unlike desktop chat, a phone stream is
-      // not in _chatStreams, so neither the overlay's cancelChatStream()
-      // on session-reset nor modes:set-active's abort reaches it: a meeting stop
-      // or mode switch mid-answer would save this answer into the context that
-      // replaced the one it was asked in. The phone still gets the full answer.
-      const myPhoneContextEpoch = intelligenceManager.getContextEpoch();
-      // The conversation this question was asked in, for recording it below.
-      const myPhoneConversationKey = (() => {
-        try { return intelligenceManager.conversationSessionId(); } catch { return undefined; }
-      })();
-
-      // Document-grounded custom mode (audit 2026-06-27): the phone chat path is
-      // a SECOND ungated entry — it captures the rolling snapshot and saves the
-      // answer just like gemini-chat-stream. Mirror the doc-grounded gates here:
-      // strip prior-assistant turns from the snapshot (topic-collapse), and block
-      // an invalid answer from being saved (contamination loop).
-      let phoneDocGrounded = false;
-      // One diagnostic event for this question, whichever way it ends (answerTrace.ts); sent from `finally`.
-      const phoneAnswerId = `phone_${crypto.randomUUID()}`;
-      const phoneAskedAt = tracerNow();
-      let phoneAnswerMode: string | undefined;
-      let phoneLlmHelper: unknown = null;
-      let phoneSignal: AbortSignal | undefined;
-      // F-502: pin the mode id at t0 as well. phoneDocGrounded is captured here,
-      // BEFORE the awaits, but every mode read inside streamChat resolved the
-      // LIVE ModesManager singleton — so a `modes:set-active` landing mid-request
-      // made retrieval read a DIFFERENT mode's documents than the contract this
-      // turn was planned against. The phone surface is the worse half: unlike
-      // desktop it never registers in _chatStreams, so modes:set-active
-      // does not abort it either.
-      let phonePinnedModeId: string | null = null;
-      try {
-        const { ModesManager } = require('./services/ModesManager');
-        const phoneModeInfo = ModesManager.getInstance().getActiveModeInfo();
-        phoneDocGrounded = phoneModeInfo?.documentGroundedCustomModeActive === true;
-        phonePinnedModeId = phoneModeInfo?.id ?? null;
-        phoneAnswerMode = answerModeId(phoneModeInfo);
-      } catch { /* mode unavailable — treat as non-doc-grounded */ }
-
-      // Doc-grounded strict-isolation (audit #3, 2026-07-05): mirror the
-      // desktop chat's gate (ipcHandlers.ts:1438) — when the active mode is
-      // doc-grounded AND docGroundedStrictIsolation is enabled, the phone-chat
-      // path must NOT inject Hindsight live recall. Today the phone path
-      // never consults Hindsight at all, so this is a no-op defensive check
-      // that pins the behavior for when a future implementation adds Hindsight
-      // here. The skip is the same condition as the desktop path so the
-      // two surfaces stay symmetric on the doc-grounded path.
-      const { isIntelligenceFlagEnabled } = require('./intelligence/intelligenceFlags');
-      const phoneDocGroundedSkipRecall = phoneDocGrounded
-        && isIntelligenceFlagEnabled('docGroundedStrictIsolation');
-
-      // Capture rolling context BEFORE adding the new user message — same ordering
-      // as gemini-chat-stream so Recap / Follow Up / What to Answer see phone turns.
-      let context: string | undefined;
-      try {
-        const snap = intelligenceManager.getFormattedContext(100);
-        if (snap && snap.trim().length > 0) {
-          context = phoneDocGrounded ? stripPriorAssistantTurns(snap) : snap;
-          if (phoneDocGrounded && context.trim().length === 0) context = undefined;
-        }
-      } catch (ctxErr) {
-        console.warn('[PhoneMirror] Failed to capture pre-turn context:', ctxErr);
-      }
-      // Whether anything was said: the source routing below asks this of the
-      // transcript, never of the history added next.
-      const phoneHasLiveTranscript = Boolean(context && String(context).trim());
-      // The conversation so far, screenshots included (2026-11-06), read the way
-      // a button press reads it. The last 100 s above was all the phone had,
-      // so "what did that screenshot say?" asked here could not see any screen
-      // from earlier in the conversation, the phone's own or the desktop's.
-      // Not in a document-grounded mode: that mode keeps earlier answers out
-      // of the context (stripPriorAssistantTurns above).
-      if (!phoneDocGrounded) {
-        try {
-          const history = intelligenceManager.conversationHistoryBlock(context ?? '');
-          if (history) context = context?.trim() ? `${history}\n\n${context}` : history;
-        } catch (historyErr: any) {
-          console.warn('[PhoneMirror] conversation history not added:', historyErr?.message ?? historyErr);
-        }
-      }
-
-      intelligenceManager.addTranscript(
-        { text: message, speaker: 'user', timestamp: Date.now(), final: true, origin: 'manual_chat' },
-        true,
-      );
-
-      try {
-        phoneMirror.publishUserMessage(String(myStreamId), message);
-      } catch (_) {}
-      // Notify renderer so it can display the incoming phone message too.
-      win?.webContents.send('phone-mirror:incoming-chat', {
-        message,
-        streamId: String(myStreamId),
-      });
-
-      try {
-        const llmHelper = appState.processingHelper.getLLMHelper();
-        // AbortController so the live-deadline driver can cancel a stalled provider
-        // request (not just stop emitting) — mirrors the desktop chat path.
-        const phoneController = new AbortController();
-        phoneLlmHelper = llmHelper;
-        phoneSignal = phoneController.signal;
-        answerTracer.submitted(phoneAnswerId, { trigger: 'typed', mode: phoneAnswerMode, at: phoneAskedAt });
-        // Compute the same routing decision the desktop gemini-chat-stream uses
-        // (ipcHandlers.ts ~959) so the phone-chat path applies the active custom
-        // mode's voice + retrieved product material just like the desktop surface.
-        // Without this, the mode-suffix skip-gate (CHAT_MODE_PROMPT is a "universal
-        // override") suppresses injection for non-custom regular modes like
-        // lecture/team-meet + a sales question over phone (audit #2, 2026-07-05).
-        let phoneRouteOptions: StreamRouteOptions | undefined;
-        let phonePlanForOwnership: any = null;
-        try {
-          const llmMod = require('./llm');
-          if (typeof llmMod.planAnswer === 'function') {
-            const phonePlan = llmMod.planAnswer({
-              question: message,
-              source: 'manual_input',
-              speakerPerspective: 'user',
-              activeMode: (() => { try { return require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo?.(); } catch { return null; } })(),
-            });
-            phonePlanForOwnership = phonePlan;
-            phoneRouteOptions = {
-              answerType: phonePlan?.answerType || 'unknown_answer',
-              forbiddenContextLayers: phonePlan?.forbiddenContextLayers,
-              // F-502: t0-pinned mode — see phonePinnedModeId above.
-              pinnedModeId: phonePinnedModeId,
-            };
-          }
-        } catch { /* plan unavailable — fall back to no routeOptions (legacy behavior) */ }
-
-        // SOURCE-OWNERSHIP GATE (2026-07-06): the phone-mirror path mirrors the
-        // desktop chat and is a second answer surface. It has no deterministic
-        // profile fast-path today, but an EXPLICIT "my resume/project" ask in a
-        // reference_files_only / transcript_only mode must get the same
-        // source-honest switch line here rather than a doc-grounded refusal.
-        //
-        // Senior-review fix (2026-07-16, audit ab9dc2f0): the prior commit
-        // body claimed phone-mirror was threaded with turnSourceDecision
-        // but the IPC handler was actually stale. Closing that gap here so
-        // the JD-only / resume-only / profile-only source selection survives
-        // on the phone surface.
-        try {
-          const { buildCustomModeExecutionContract } = require('./llm/customModeExecutionContract');
-          const { resolveSourceOwnership, buildSourceSwitchClarification } = require('./llm/sourceOwnership');
-          const { resolveTurnSourceDecision } = require('./llm/turnSourceDecision') as typeof import('./llm/turnSourceDecision');
-          const { resolveExplicitSourceRequest: _pResolveSwitch, resolveExplicitSourceRequests: _pResolveSwitches } = require('./intelligence/context-os/explicitSourceSwitch') as typeof import('./intelligence/context-os/explicitSourceSwitch');
-          const _pMode = (() => { try { return require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo?.(); } catch { return null; } })();
-          const _pOrch = llmHelper.getKnowledgeOrchestrator?.();
-          const _pHasProfile = Boolean(_pOrch?.activeResume?.structured_data);
-          const _pHasJd = Boolean((_pOrch as any)?.activeJD?.structured_data);
-          const _pSourceContract = (_pMode as any)?.sourceContract ?? null;
-          const _pExplicitSwitch = _pResolveSwitch(String(message || ''));
-          const _pExplicitRequests = _pResolveSwitches(String(message || ''));
-          // Canonical decision is the authority for capability issuance.
-          // Null only when no persisted contract exists (mid-boot) — the
-          // legacy heuristic then runs.
-          const _pTurnSourceDecision = _pSourceContract
-            ? resolveTurnSourceDecision({
-              sourceContract: _pSourceContract,
-              persistedSourceAuthority: _pSourceContract.sourceAuthority,
-              explicitRequest: _pExplicitSwitch,
-              explicitRequests: _pExplicitRequests,
-              availability: {
-                hasReferenceFiles: Boolean((_pMode as any)?.hasReferenceFiles),
-                hasProfileFacts: _pHasProfile,
-                hasJobDescription: _pHasJd,
-                hasLiveTranscript: phoneHasLiveTranscript,
-                hasMeetingRag: false,
-              },
-            })
-            : null;
-          // JD folds onto the profile family at the legacy layer; the
-          // canonical decision preserves their distinction at the
-          // allowedEvidenceKinds level.
-          const _pLegacyUserExplicitSource = _pExplicitSwitch === 'job_description'
-            ? 'profile'
-            : _pExplicitSwitch;
-          const _pContract = buildCustomModeExecutionContract({
-            question: String(message || ''),
-            streamRoute: 'phone_mirror',
-            modeId: _pMode?.id ?? null,
-            modeUniqueId: _pMode?.id ?? null,
-            answerType: phonePlanForOwnership?.answerType ?? null,
-            isCustomMode: _pMode?.isCustom === true,
-            isDocGroundedCustomModeActive: _pMode?.documentGroundedCustomModeActive === true,
-            hasReferenceFiles: Boolean((_pMode as any)?.hasReferenceFiles),
-            hasCustomPrompt: Boolean((_pMode as any)?.hasCustomPrompt),
-            hasLiveTranscript: phoneHasLiveTranscript,
-            hasProfileFacts: _pHasProfile,
-            hasMeetingRag: false,
-            hasLongTermMemory: false,
-            persistedSourceAuthority: (_pMode as any)?.sourceContract?.sourceAuthority ?? null,
-            userExplicitSource: _pLegacyUserExplicitSource,
-            turnSourceDecision: _pTurnSourceDecision,
-          });
-          const _pOwn = resolveSourceOwnership({
-            question: String(message || ''),
-            contract: _pContract,
-            profileContextPolicy: phonePlanForOwnership?.profileContextPolicy ?? 'allowed',
-            answerType: phonePlanForOwnership?.answerType ?? 'unknown_answer',
-            hasProfileFacts: _pHasProfile,
-            turnSourceDecision: _pTurnSourceDecision,
-          });
-          if (_pOwn.shouldClarifyInsteadOfProfile && _phoneChatLatestId === myPhoneId
-              && require('./intelligence/context-os').clarificationShortCircuitEnabled()) {
-            const clarify = buildSourceSwitchClarification(_pOwn.owner, _pExplicitSwitch, { hasReferenceFiles: Boolean((_pMode as any)?.hasReferenceFiles) });
-            try { phoneMirror.publishToken(String(myStreamId), clarify); } catch (_) {}
-            try { phoneMirror.publishDone(String(myStreamId), clarify); } catch (_) {}
-            win?.webContents.send('gemini-stream-token', clarify, { streamId: myStreamId, source: 'phone' });
-            win?.webContents.send('gemini-stream-done', { streamId: myStreamId, source: 'phone' });
-            intelligenceManager.addAssistantMessage(clarify, undefined, 'phone_mirror');
-            intelligenceManager.logUsage('chat', message, clarify);
-            if (isIntelligenceFlagEnabled('trace')) {
-              console.log('[SOURCE-GUARD] phone: blocked source=profile reason=explicit_profile_ask_in_reference_mode', { owner: _pOwn.owner });
-            }
-            return;
-          }
-        } catch (pOwnErr: any) {
-          // Best-effort — never break the phone path on the ownership check.
-          if (isIntelligenceFlagEnabled('trace')) console.warn('[SOURCE-GUARD] phone ownership check skipped (non-fatal):', pOwnErr?.message);
-        }
-        // The screenshots attached in the overlay ride this question: the tray
-        // the phone shows too, which the overlay clears when it shows the
-        // question, as it does for a question typed there. Photos the phone
-        // sent are in that tray until sent or removed, so they go only while
-        // it still holds them; with no overlay to hold them they go by
-        // themselves. streamChat applies the same vision policy (private
-        // vision, denied screenshot scope, vision-only) as the desktop's
-        // typed chat, which passes its attachments the same way.
-        const phoneImagePaths = (() => {
-          try {
-            const { validateImagePath } = require('./utils/curlUtils');
-            const userDataDir = require('electron').app.getPath('userData');
-            const phonePhotos = appState.takePhoneChatImages();
-            const paths = overlayTrayLive ? phoneMirror.getAttachmentPaths() : phonePhotos;
-            return [...new Set(paths)].filter((p: string) => validateImagePath(p, userDataDir).isValid);
-          } catch {
-            return [] as string[];
-          }
-        })();
-        // The phone is a live surface like the overlay's typed box: a design
-        // question asked from it gets the same diagram contract, and can refine
-        // the design drawn on the desktop (one shared active design).
-        const phoneDiagramTurn: DiagramTurn | null = (() => {
-          try {
-            const turn = resolveDiagramTurn({
-              question: message,
-              answerType: phoneRouteOptions?.answerType as any,
-              activeDesign: intelligenceManager.getActiveDesign?.() ?? null,
-              // The mode this question was asked in, not whatever is active by
-              // the time it is answered (same pin the planner uses above).
-              pinnedModeId: phonePinnedModeId ?? undefined,
-              hasVisualContext: phoneImagePaths.length > 0,
-            });
-            if (turnStartsAFreshDesign(turn)) {
-              intelligenceManager.noteDesignQuestion?.(message);
-            }
-            return turn;
-          } catch { return null; }
-        })();
-        // The base prompt for this phone turn: the live surface, plus the turn's
-        // diagram decision. Composed INSIDE the v2 builder (never appended to
-        // its result) so LLMHelper still recognises the prompt as v2-composed.
-        const phoneBasePrompt = (signals: import('./llm/codingPromptSignals').CodingPromptSignals, surface: 'live' | 'chat') =>
-          resolveManualChatBasePrompt(llmHelper, signals, surface, phoneDiagramTurn);
-        // The design on the table joins this turn's context (a follow-up typed
-        // on the phone refines the design drawn on the desktop).
-        if (phoneDiagramTurn) context = withDiagramTurnBlock(context, phoneDiagramTurn) || context;
-        answerTracer.providerStarted(phoneAnswerId, null);
-        const stream = llmHelper.streamChat(message, phoneImagePaths.length ? phoneImagePaths : undefined, context, phoneBasePrompt(resolveCodingPromptSignals({ answerType: phoneRouteOptions?.answerType as any, question: message }), 'live'), false, false, [], phoneController.signal, undefined, phoneRouteOptions);
-        let full = '';
-        let phoneSuperseded = false;
-        let phoneDeadlineFired = false;
-        // Deadline-guarded (Issue 1) — this is a live streaming surface too: a hung
-        // provider must never block it forever. Uses the standard chat first-useful
-        // budget; an inter-token stall guard protects long answers.
-        //
-        // CR-05: this passed NEITHER route flag, so it always took the 7s cloud
-        // cap. Both defaults are wrong here for the same reasons the manual-chat
-        // site documents, and the rationale is surface-agnostic:
-        //   • viaServerCascade — the natively-api server cuts over to the next
-        //     provider at AI_TTFT_BUDGET_MS (10s). Aborting at 7s tore the HTTP
-        //     request down 3s BEFORE the rescue, producing exactly the "did not
-        //     produce an answer in time" outcome F-301 exists to eliminate.
-        //   • isLocal — a local model cold-loads its weights (8-12s for a 7-9B)
-        //     before the first token, so 7s aborted every cold local generation
-        //     on the phone path to zero tokens.
-        //
-        // Read through THIS answer's view (LLMHelper.textTurn, keyed by the
-        // signal the answer call carries), so the deadline and the profile name
-        // the model the dispatch uses — see the manual-chat site.
-        const phoneLlm = llmHelper.textTurn?.(phoneController.signal) ?? llmHelper;
-        // Photos and attached screenshots make this a vision turn, timed like
-        // the desktop's screenshot questions (see the manual-chat site).
-        const phoneHasImages = phoneImagePaths.length > 0;
-        const phoneUsingLocalLlm = phoneLlm.isUsingOllama() || phoneLlm.isUsingCodexCli();
-        const phoneViaServerCascade = phoneLlm.isUsingNativelyServerCascade?.() === true;
-        const phoneUsingUserEndpoint = phoneLlm.isUsingUserEndpoint?.() === true;
-        const phoneObservedLatency = phoneUsingUserEndpoint
-          ? (phoneLlm.observedAnswerLatency?.() ?? null)
-          : null;
-        const phoneStreamStartedAt = Date.now();
-        let phoneRecordedFirstToken = false;
-        const notePhoneFirstToken = () => {
-          if (phoneRecordedFirstToken || !phoneUsingUserEndpoint) return;
-          phoneRecordedFirstToken = true;
-          try { phoneLlm.recordAnswerFirstToken?.(Date.now() - phoneStreamStartedAt); } catch { /* never break the answer */ }
-        };
-        // The THIRD primary answer surface. WTA and manual chat are the other
-        // two; a phone-mirror turn is a real answer a real person is waiting on,
-        // so it feeds the profile exactly like they do. Leaving it out would
-        // make one provider's evidence depend on which screen the user asked
-        // from, which is the silent-divergence failure this area keeps producing.
-        const phonePerf = performanceHooks({
-          llmHelper: phoneLlm as any,
-          hasImages: phoneHasImages,
-          inputTokens: _estimatePerfTokens(`${message ?? ''}${context ?? ''}`),
-          isUserCancelled: () => phoneSuperseded,
-          onDiagnostics: (record) => {
-            if (record.terminationReason === 'done') {
-              if (record.heldPastStallMs > 0) console.log('[Perf] phone-mirror answer held past the stall budget', record);
-              return;
-            }
-            console.log('[Perf] phone-mirror turn ended early', record);
-          },
-        });
-        await raceStreamWithDeadline({
-          stream: stream as AsyncGenerator<string>,
-          observe: phonePerf.observe,
-          interTokenStallMs: phonePerf.interTokenStallMs,
-          firstUsefulDeadlineMs: applyAdaptiveTtft(
-            phoneHasImages
-              ? totalHardTimeoutMs({ isLocal: phoneUsingLocalLlm, isVisionTurn: true, viaServerCascade: phoneViaServerCascade })
-              : firstUsefulDeadlineMs('general_meeting_answer', phoneUsingLocalLlm, phoneViaServerCascade, phoneUsingUserEndpoint, phoneObservedLatency),
-            { llmHelper: phoneLlm as any, hasImages: phoneHasImages, inputTokens: _estimatePerfTokens(`${message ?? ''}${context ?? ''}`) },
-          ),
-          isUsefulYet: () => full.trim().length >= 5,
-          onFirstUsefulTimeout: () => { phoneDeadlineFired = true; },
-          onStallTimeout: () => { phoneDeadlineFired = true; },
-          shouldAbort: () => {
-            if (_phoneChatLatestId !== myPhoneId) {
-              console.log(`[PhoneMirror] phone-chat ${myStreamId} superseded by a newer phone message, stopping.`);
-              phoneSuperseded = true; return true;
-            }
-            // Cancel early if all phones disconnected and there's no desktop renderer.
-            if (!phoneMirror.hasClients() && win?.isDestroyed()) return true;
-            return false;
-          },
-          onToken: (token: string) => {
-            notePhoneFirstToken();
-            try { phoneMirror.publishToken(String(myStreamId), token); } catch (_) {}
-            // streamId lets the desktop renderer drop tokens from a superseded
-            // chat stream (audit finding #3); backward-compatible optional arg.
-            win?.webContents.send('gemini-stream-token', token, { streamId: myStreamId, source: 'phone' });
-            if (!full) answerTracer.firstText(phoneAnswerId);
-            full += token;
-          },
-          onCleanup: () => { try { phoneController.abort(); } catch { /* noop */ } },
-        });
-        if (phoneSuperseded) return;
-        answerTracer.ending(phoneAnswerId, streamEnding(
-          nameAnsweringAi(phoneAnswerId, llmHelper, phoneController.signal),
-          { empty: !full.trim(), timedOut: phoneDeadlineFired && (!full.trim() || looksCutOff(full)) },
-        ));
-        if (_phoneChatLatestId === myPhoneId) {
-          try {
-            phoneMirror.publishDone(String(myStreamId), full);
-          } catch (_) {}
-          win?.webContents.send('gemini-stream-done', { streamId: myStreamId, source: 'phone' });
-          // Document-grounded: block a greeting/empty answer from SessionTracker
-          // so it can't contaminate the next turn (same backstop as the desktop
-          // path, minus the regenerate — the phone surface keeps it simple).
-          const phoneTrim = full.trim();
-          const phoneInvalid = phoneDocGrounded && (
-            phoneTrim.length < 8
-            || /what would you like help with/i.test(phoneTrim)
-            || /^\s*(?:hey|hi|hello)[!,.]?\s*(?:there)?[!,.]?\s*(?:what would you like help with|how can i help|what can i (?:help|do))/i.test(phoneTrim)
-          );
-          if (phoneInvalid) {
-            console.warn('[PhoneMirror] document-grounded invalid answer blocked from SessionTracker', { chars: phoneTrim.length });
-          }
-          const phoneContextChanged = intelligenceManager.getContextEpoch() !== myPhoneContextEpoch;
-          if (phoneContextChanged) {
-            console.log('[PhoneMirror] session reset or mode switched during this answer — not saving it', { chars: phoneTrim.length });
-          }
-          if (phoneTrim.length > 0 && !phoneInvalid && !phoneContextChanged) {
-            intelligenceManager.addAssistantMessage(full, undefined, 'phone_mirror');
-            intelligenceManager.logUsage('chat', message, full);
-            // Into the conversation with its screenshots and photos (2026-11-06),
-            // like a question typed on the desktop: the next question, on the
-            // phone (conversationHistoryBlock, above) or the desktop (typed,
-            // What to answer, a button), can then refer to it and its screen.
-            try {
-              intelligenceManager.recordPhoneTurn(full, String(message || ''), phoneImagePaths, myPhoneConversationKey);
-            } catch (recordErr: any) {
-              console.warn('[PhoneMirror] phone turn not recorded in the conversation:', recordErr?.message ?? recordErr);
-            }
-          }
-        }
-      } catch (err: any) {
-        console.error('[PhoneMirror] phone-chat stream error:', err);
-        if (_phoneChatLatestId === myPhoneId) answerTracer.ending(phoneAnswerId, streamEnding(nameAnsweringAi(phoneAnswerId, phoneLlmHelper, phoneSignal, err), { error: err }));
-        if (_phoneChatLatestId === myPhoneId) {
-          try {
-            phoneMirror.publishError(String(myStreamId), err?.message || 'stream error');
-          } catch (_) {}
-          // Tagged so the desktop renderer can tell this is a PHONE stream's
-          // failure: untagged, it defaced whatever desktop bubble happened to
-          // be streaming ("[Error: …]" appended to an unrelated answer).
-          win?.webContents.send('gemini-stream-error', err?.message || 'stream error', { streamId: null, source: 'phone-mirror' });
-        }
-      } finally {
-        try {
-          phoneMirror.endIfOpen(String(myStreamId), _phoneChatLatestId !== myPhoneId ? 'a newer question replaced it' : undefined);
-        } catch { /* mirror only */ }
-        settleAnswer(phoneAnswerId, phoneLlmHelper, phoneSignal, 'superseded');
-      }
-    } else if (cmd.type === 'screenshot') {
-      // Stealth screenshot: capture on PC → add to screenshot queue → ack to phone.
-      // The phone sees it only as the overlay's tray lists it (a thumbnail).
-      try {
-        const capturedPath = await appState.takeScreenshot(false);
-        // Attach it like a capture taken here, so the next answer (overlay or
-        // phone question) actually uses it. Queued alone, only Code Hint and
-        // Brainstorm ever read it.
-        await appState.attachImageToMeeting(capturedPath);
-        PhoneMirrorService.getInstance().publishAck(
-          'screenshot',
-          'Screenshot captured — queued for AI',
-        );
-      } catch (e: any) {
-        console.error('[PhoneMirror] phone screenshot request failed:', e);
-        PhoneMirrorService.getInstance().publishAck('screenshot', 'Screenshot failed');
-      }
-    } else if (cmd.type === 'detach') {
-      // The phone took a screenshot or photo off its tray. The overlay owns the
-      // tray, so it removes it there and reports the tray back; a phone photo
-      // must not then ride a later phone question on its own either.
-      appState.dropPhoneImage(cmd.path);
-      const overlay = appState.getWindowHelper().getOverlayWindow();
-      if (overlay && !overlay.isDestroyed()) overlay.webContents.send('phone-mirror:detach', { path: cmd.path });
-      // Off the queue as well, which Code hint and Brainstorm read when nothing is attached.
-      await appState.deleteScreenshot(cmd.path);
-    }
-  });
 
   // ============================================================
   // E2E TEST HARNESS IPC (gated behind NATIVELY_E2E=1) ─────────

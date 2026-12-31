@@ -39,7 +39,7 @@ import microsoftMark from '../../assets/provider-logos/microsoft.svg?raw';
 // Our own app icon, for the Natively API row. Raster and full-colour, so it is a
 // URL rendered with <img> rather than inlined markup — there is no currentColor
 // in a PNG, so an <img> loses nothing.
-import nativelyIcon from '../../../assets/icon-512.png';
+import nativelyIcon from '../../assets/logo.webp';
 
 /**
  * Provider id → inlined brand mark, keyed by the ids used in the speech provider

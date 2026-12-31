@@ -16,7 +16,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../..');
 const dist = (p) => path.join(REPO, 'dist-electron/electron/services', p);
 const {
-    MeetingOffers, offerNotificationText, closeMeansNotNow, reminderMinutes, reminderLeadText, REMINDER_MINUTE_CHOICES,
+    MeetingOffers, offerNotificationText, closeMeansNotNow,
 } = require(dist('meetingDetection/meetingOffer.js'));
 const { wireMeetingDetection } = require(dist('meetingDetection/wireMeetingDetection.js'));
 
@@ -228,22 +228,6 @@ test('wired in: prompts blocked means no panel and no countdown either; otherwis
     assert.equal(panel[0].app, 'Tuple');
     assert.equal(panel[0].autoStartAt, null, 'Start automatically is off unless set');
     assert.equal(notes.length, 0, 'launcher in front');
-});
-
-test('calendar reminder lead time: 1, 2 or 5 minutes, 2 when unset or invalid', () => {
-    assert.deepEqual([...REMINDER_MINUTE_CHOICES], [1, 2, 5]);
-    assert.equal(reminderMinutes(undefined), 2);
-    assert.equal(reminderMinutes(5), 5);
-    assert.equal(reminderMinutes(1), 1);
-    assert.equal(reminderMinutes(3), 2);
-    assert.equal(reminderMinutes('5'), 2);
-    assert.equal(reminderLeadText(1), '1 minute');
-    assert.equal(reminderLeadText(5), '5 minutes');
-    // The reminder reads the setting and says the chosen time.
-    const src = fs.readFileSync(path.join(REPO, 'electron/services/CalendarManager.ts'), 'utf8');
-    assert.match(src, /reminderMinutes\(SettingsManager\.getInstance\(\)\.get\('calendarReminderMinutes'\)\)/);
-    assert.match(src, /planReminders\(events, now, leadMinutes, this\.remindedOccurrences\)/);
-    assert.doesNotMatch(src, /starts in 2 minutes/);
 });
 
 test('the launcher notice shows the event title or "<App> call", and whole seconds left', async () => {

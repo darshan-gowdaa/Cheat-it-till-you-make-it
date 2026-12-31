@@ -163,7 +163,7 @@ test('every provider with a UI toggle is a family the main process can classify'
     // in the diff instead of showing up as "expected 8, got 7".
     assert.deepEqual(
         [...fromTable].sort(),
-        ['agentrouter', 'claude', 'deepseek', 'fluxion', 'gemini', 'groq', 'nvidia_nim', 'openai', 'opencode', 'openrouter'],
+        ['agentrouter', 'claude', 'deepseek', 'gemini', 'groq', 'nvidia_nim', 'openai', 'opencode', 'openrouter'],
         'CLOUD_PROVIDERS membership changed — every id here must also be a '
         + "`return '<family>';` in ipcHandlers.ts providerFamily(), which the "
         + 'assertions below check.',
@@ -176,9 +176,11 @@ test('every provider with a UI toggle is a family the main process can classify'
     // AgentRouter (2026-09-30) is the same reseller shape as Fluxion, and
     // OpenCode (2026-11-19) is the widest of them: its catalogue is the vendors'
     // own ids across four protocols.
-    for (const required of ['nvidia_nim', 'openrouter', 'fluxion', 'agentrouter', 'opencode']) {
+    for (const required of ['nvidia_nim', 'openrouter', 'agentrouter', 'opencode']) {
         assert.ok(fromTable.includes(required), `${required} should be a cloud provider card`);
     }
+    assert.ok(!fromTable.includes('fluxion'), 'Removed provider must not reappear in Settings');
+    assert.ok(/if \(modelId\.startsWith\('fluxion\/'\)\) return false;/.test(read(IPC)), 'Legacy provider ids cannot be used');
     assert.ok(toggled.size >= 9, `expected at least 9 toggleable families, got ${toggled.size}`);
     for (const family of toggled) {
         assert.ok(

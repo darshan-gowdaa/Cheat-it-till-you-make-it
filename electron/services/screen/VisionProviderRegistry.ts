@@ -129,7 +129,6 @@ export function buildVisionProviders(
     providers.push(litellm(credentials, inputs));
     providers.push(nvidiaNim(credentials, inputs));
     providers.push(openrouter(credentials, inputs));
-    providers.push(fluxion(credentials, inputs));
     providers.push(agentrouter(credentials, inputs));
     // Unlike the four above, this one knows per model whether it can read an
     // image — see ninerouter() for why that matters, and why an empty
@@ -545,36 +544,6 @@ function openrouter(creds: CredentialsManager, _inputs: VisionProviderBuildInput
 }
 
 /**
- * Fluxion AI as a vision rung. Same `isSelected` gate as the three gateways
- * above, and for Fluxion the gate is doing more work than it is for them: its
- * model ids are the upstream vendors' own, so an ungated Fluxion rung would be
- * indistinguishable in the logs from the user's real Anthropic/OpenAI/Gemini
- * provider while spending a different account.
- *
- * `supportsVision` is reported for the SELECTED model only, and the image-only
- * ids (gpt-image-2, nano-banana-2) never reach here because modelFetcher drops
- * them from the chat catalogue — they answer on /v1/images/generations, which
- * is not a chat endpoint at all.
- */
-function fluxion(creds: CredentialsManager, _inputs: VisionProviderBuildInputs): VisionProviderConfig {
-  const apiKey = creds.getFluxionApiKey?.();
-  const activeModelId = readActiveModelId();
-  const isSelected = /^fluxion\//i.test(activeModelId);
-  const modelId = isSelected ? activeModelId : '';
-  return {
-    id: 'fluxion',
-    displayName: modelId ? `Sidrune (${modelId.replace(/^fluxion\//, '')})` : 'Sidrune',
-    modelId,
-    isLocal: false,
-    isConfigured: !!apiKey && isSelected,
-    supportsVision: !!apiKey && isSelected && gatewaySeatReadsImages('fluxion', modelId, registryVisionFacts()),
-    scopeAllowsScreenshots: true,
-    hint: 'generic',
-    invoke: async (p) => callLLMHelperVision('fluxion', p),
-  };
-}
-
-/**
  * AgentRouter as a vision rung. Fluxion's `isSelected` gate, for Fluxion's
  * reason (bare vendor ids — an ungated rung would look exactly like the user's
  * real Anthropic/OpenAI provider while spending a different account), plus a
@@ -723,7 +692,7 @@ function selectionIsLocal(): boolean {
 export function selectionRung(): { id: string; key: string } | null {
   const selection = readActiveSelection();
   if (!selection) return null;
-  const GATEWAYS = ['litellm', 'nvidia_nim', 'openrouter', 'fluxion', 'agentrouter', 'ninerouter', 'opencode', 'deepseek'];
+  const GATEWAYS = ['litellm', 'nvidia_nim', 'openrouter', 'agentrouter', 'ninerouter', 'opencode', 'deepseek'];
   const id = GATEWAYS.includes(selection.provider) ? selection.provider
     : selection.provider === 'custom' || selection.provider === 'curl' ? selection.provider
     : null;

@@ -39,7 +39,6 @@ const GROUP_LABELS: Record<string, string> = {
     deepseek: 'DeepSeek',
     nvidia_nim: 'NVIDIA NIM',
     openrouter: 'OpenRouter',
-    fluxion: 'Sidrune',
     agentrouter: 'AgentRouter',
     opencode: 'OpenCode',
     antigravity: 'Antigravity',

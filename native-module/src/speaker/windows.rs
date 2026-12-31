@@ -197,8 +197,9 @@ unsafe fn take_device_id(p: windows::core::PWSTR) -> Option<String> {
 /// each endpoint's IAudioMeterInformation — no capture stream is opened. Lets
 /// JS see that a meeting is playing on a device the loopback is NOT bound to
 /// (the eCommunications default, or a device chosen inside Zoom/Teams), which
-/// otherwise looks exactly like a silent meeting. Empty on any COM failure.
-pub fn output_device_peaks() -> Vec<(String, f32)> {
+/// otherwise looks exactly like a silent meeting. The optional physical
+/// container ID is empty when its property cannot be read.
+pub fn output_device_peaks() -> Vec<(String, f32, String)> {
     let _com = ComGuard::enter();
     unsafe {
         use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
@@ -217,11 +218,26 @@ pub fn output_device_peaks() -> Vec<(String, f32)> {
             let Some(id) = device.GetId().ok().and_then(|p| take_device_id(p)) else { continue };
             let Ok(meter) = device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) else { continue };
             if let Ok(peak) = meter.GetPeakValue() {
-                peaks.push((id, peak));
+                peaks.push((id, peak, endpoint_container_id(&device).unwrap_or_default()));
             }
         }
         peaks
     }
+}
+
+/// Container IDs group endpoints belonging to the same physical audio device.
+/// An unreadable or empty property is not evidence of a shared device.
+unsafe fn endpoint_container_id(device: &windows::Win32::Media::Audio::IMMDevice) -> Option<String> {
+    use windows::core::GUID;
+    use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_ContainerId;
+    use windows::Win32::System::Com::{STGM_READ, StructuredStorage::{PropVariantClear, PropVariantToGUID}};
+
+    let store = device.OpenPropertyStore(STGM_READ).ok()?;
+    let mut value = store.GetValue(&PKEY_Device_ContainerId).ok()?;
+    let guid = PropVariantToGUID(&value);
+    let _ = PropVariantClear(&mut value);
+    let guid = guid.ok()?;
+    (guid != GUID::zeroed()).then(|| format!("{guid:?}"))
 }
 
 impl SpeakerInput {

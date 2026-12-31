@@ -10,12 +10,9 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
 
-// ?theme=light|dark · ?xmas=on|off · ?meeting=1 · ?calendar=linked|soon|empty|loading:
-// the launcher's states, for looking at the Christmas theme and at the card without it.
+// ?theme=light|dark · ?meeting=1
 const params = new URLSearchParams(location.search);
 if (params.has('theme')) document.documentElement.setAttribute('data-theme', params.get('theme') === 'light' ? 'light' : 'dark');
-if (params.has('xmas')) localStorage.setItem('natively_xmas_theme', params.get('xmas') === 'off' ? 'off' : 'on');
-const CALENDAR = params.get('calendar');
 
 const now = Date.now();
 const iso = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString();
@@ -158,18 +155,6 @@ MEETINGS.splice(3, 0, {
     summaryStatus: 'completed',
 } as unknown as (typeof MEETINGS)[number]);
 
-const upcoming = (id: string, title: string, inMins: number, people: string[]) => ({
-    id, title,
-    startTime: new Date(now + inMins * 60_000).toISOString(),
-    endTime: new Date(now + (inMins + 30) * 60_000).toISOString(),
-    attendees: people.map((name) => ({ name, email: `${name.toLowerCase()}@example.com` })),
-});
-const UPCOMING = [
-    upcoming('e1', 'Product sync', CALENDAR === 'soon' ? 9 : 40, ['Mara', 'Dev', 'Ola']),
-    upcoming('e2', 'Interview: platform engineer', 190, ['Priya']),
-    upcoming('e3', 'Quarterly planning', 60 * 26, ['Ana', 'Sam']),
-];
-
 const BOOT_MS = Date.now();
 
 // What m0 becomes once generation lands.
@@ -279,13 +264,10 @@ const stub = {
         }
         return MEETINGS.find(m => m.id === id) ?? null;
     },
-    getUpcomingEvents: async () => (CALENDAR === 'loading' ? new Promise<never>(() => {}) : CALENDAR === 'linked' || CALENDAR === 'soon' ? UPCOMING : []),
-    ...(CALENDAR ? { getCalendarStatus: async () => ({ connected: true, email: 'you@example.com' }) } : {}),
     onboardingGetFlags: async () => ({}),
     onboardingSetFlag: noop,
     getSetting: async () => null,
     setSetting: noop,
-    calendarRefresh: noop,
     // Pinned so the preview sits in the app's normal resting state: without
     // these the catch-all makes them truthy and you get the "Meeting ongoing"
     // pill and the undetectable dashed border, which are stub artefacts.
@@ -294,15 +276,11 @@ const stub = {
     seedDemo: noop,
     searchGlobalMeetings: async () => ({ enabled: false, results: [] }),
     searchMemories: previewSearchMemories,
-    // AssistToday: nothing to show (the catch-all's object made a catch-up with no lists, and crashed it).
-    assistGetDailyBrief: async () => null,
-    assistGetCatchUp: async () => null,
     // The notes page's Share menu reads the connections when it opens; none set up.
     meetingOutputs: { getConnections: async () => null },
 };
 
-// Effects DO call methods that are not optional-chained (ConnectCalendarButton
-// does `window.electronAPI.getCalendarStatus()`, useShortcuts does
+// Effects call methods that are not optional-chained (useShortcuts does
 // `.onKeybindsUpdate()`), and their return values get awaited, called as
 // unsubscribe handles, and iterated. So the fallback has to be all three at
 // once: callable, thenable, and object-like when resolved.

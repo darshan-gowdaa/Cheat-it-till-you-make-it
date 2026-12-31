@@ -67,15 +67,6 @@ const FollowUpEmailModal: React.FC<FollowUpEmailModalProps> = ({ isOpen, onClose
         let loadedRecipientName = '';
 
         try {
-            // Try Calendar
-            if (meeting.calendarEventId) {
-                const attendees = await window.electronAPI?.getCalendarAttendees(meeting.calendarEventId);
-                if (attendees && attendees.length > 0) {
-                    loadedRecipientEmail = attendees[0].email;
-                    if (attendees[0].name) loadedRecipientName = attendees[0].name.split(' ')[0];
-                }
-            }
-
             // Fallback: Transcript
             if (!loadedRecipientEmail && meeting.transcript) {
                 const extracted = await window.electronAPI?.extractEmailsFromTranscript(meeting.transcript);

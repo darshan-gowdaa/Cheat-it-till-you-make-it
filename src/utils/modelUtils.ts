@@ -3,7 +3,7 @@ export const STANDARD_CLOUD_MODELS: Record<string, {
     ids: string[];
     names: string[];
     descs: string[];
-    pmKey: 'geminiPreferredModel' | 'openaiPreferredModel' | 'claudePreferredModel' | 'groqPreferredModel' | 'deepseekPreferredModel' | 'nvidia_nimPreferredModel' | 'openrouterPreferredModel' | 'fluxionPreferredModel' | 'agentrouterPreferredModel' | 'opencodePreferredModel';
+    pmKey: 'geminiPreferredModel' | 'openaiPreferredModel' | 'claudePreferredModel' | 'groqPreferredModel' | 'deepseekPreferredModel' | 'nvidia_nimPreferredModel' | 'openrouterPreferredModel' | 'agentrouterPreferredModel' | 'opencodePreferredModel';
 }> = {
     gemini: {
         hasKeyCheck: (creds) => !!creds?.hasGeminiKey,
@@ -102,43 +102,6 @@ export const STANDARD_CLOUD_MODELS: Record<string, {
         names: ['Claude Sonnet 5 (OpenRouter)', 'GPT-5.6 Terra (OpenRouter)', 'Gemini 3.8 Flash (OpenRouter)'],
         descs: ['Balanced • Multimodal', 'Reasoning • Multimodal', 'Fastest • Multimodal'],
         pmKey: 'openrouterPreferredModel'
-    },
-    fluxion: {
-        hasKeyCheck: (creds) => !!creds?.hasFluxionKey,
-        // Like OpenRouter's, these exist only so the card and the overlay picker
-        // have something to show before the account's own catalogue is fetched.
-        // "Refresh" reads GET /v1/models, which on Fluxion is GROUP-SCOPED — it
-        // returns what this key can actually reach — and is authoritative.
-        //
-        // Fluxion is NOT opt-in (deliberately, unlike OpenRouter): its public
-        // catalogue was 36 models on 2026-09-17, and the group scoping means a
-        // fetched list contains no unreachable rows. That puts it in nvidia_nim
-        // territory, not gateway-flood territory.
-        //
-        // ORDER: Claude leads. An earlier version led with the GPT preset on the
-        // theory that a Claude model was unreachable until the user flipped the
-        // protocol selector — driving a real Claude-group key on 2026-09-18
-        // disproved that (it answered on /v1/chat/completions, the default
-        // protocol, without touching the selector).
-        //
-        // With that constraint gone the tie-break is which group a new user is
-        // most likely on, and Claude is 5 of Fluxion's 11 groups and the whole
-        // of its cheapest tier. The first entry is what "Set default" tends to
-        // land on, and a preset outside the key's group is a hard 404
-        // `model_not_found` until Refresh replaces these with the real list.
-        //
-        // Every id here is a REAL entry in the live catalogue (verified against
-        // /api/v1/model-plaza/public, 2026-09-17) and each strips to a bare id
-        // the capability table already knows, which is what keeps Code Hint
-        // from refusing them.
-        ids: [
-            'fluxion/claude-sonnet-5',
-            'fluxion/gpt-5.6-terra',
-            'fluxion/gemini-3.7-flash',
-        ],
-        names: ['Claude Sonnet 5 (Sidrune)', 'GPT-5.6 Terra (Sidrune)', 'Gemini 3.7 Flash (Sidrune)'],
-        descs: ['Balanced • Multimodal', 'Reasoning • Multimodal', 'Fastest • Multimodal'],
-        pmKey: 'fluxionPreferredModel'
     },
     agentrouter: {
         hasKeyCheck: (creds) => !!creds?.hasAgentRouterKey,

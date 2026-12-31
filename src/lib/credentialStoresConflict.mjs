@@ -60,7 +60,6 @@ export const CREDENTIAL_KEY_LABELS = {
   deepseekApiKey: 'DeepSeek',
   nvidiaNimApiKey: 'Nvidia Nim',
   openrouterApiKey: 'OpenRouter',
-  fluxionApiKey: 'Sidrune AI',
   agentrouterApiKey: 'AgentRouter',
   litellmApiKey: 'LiteLLM',
   ninerouterApiKey: '9Router',

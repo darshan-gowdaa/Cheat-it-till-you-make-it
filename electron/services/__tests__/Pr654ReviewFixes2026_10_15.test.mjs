@@ -18,7 +18,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const dist = (p) => path.join(REPO, 'dist-electron/electron', p);
 const { SttFailover, retireStandIn } = require(dist('audio/sttFailover.js'));
 const { LiveDictationSession, liveTimingFor } = require(dist('services/dictation/dictationSession.js'));
-const { MeetingOffers, planReminders, reminderKey, pruneReminded } = require(dist('services/meetingDetection/meetingOffer.js'));
+const { MeetingOffers } = require(dist('services/meetingDetection/meetingOffer.js'));
 const { wireMeetingDetection } = require(dist('services/meetingDetection/wireMeetingDetection.js'));
 
 class FakeStt extends EventEmitter {
@@ -173,30 +173,4 @@ test('right before the automatic start, a call the detector no longer sees is no
     assert.ok(offers.view());
     timers.at(-2).fn();
     assert.deepEqual(starts, [{ via: 'detected' }]);
-});
-
-// ── 6. A reminder is shown once per occurrence ────────────────────────────
-
-test('a shorter lead after a reminder fired does not remind that occurrence again', () => {
-    const now = Date.parse('2026-10-15T10:00:00Z');
-    const ev = { id: 'sync', startTime: '2026-10-15T10:04:00Z', title: 'Sync' };
-    const next = { id: 'sync', startTime: '2026-10-16T10:04:00Z', title: 'Sync' }; // tomorrow's instance
-    // At 5 minutes the reminder for 10:04 is already due (in the past): none.
-    assert.deepEqual(planReminders([ev], now, 5, new Set()), []);
-    // It was shown at 09:59 with the 5-minute lead; the user now picks 2 minutes.
-    const reminded = new Set([reminderKey(ev)]);
-    assert.deepEqual(planReminders([next], now, 2, reminded), [], 'tomorrow\'s instance is past the 24 h window for now');
-    const plan = planReminders([ev], now, 2, new Set());
-    assert.equal(plan.length, 1, 'not reminded yet: scheduled');
-    assert.equal(plan[0].delayMs, 2 * 60_000);
-    assert.deepEqual(planReminders([ev], now, 2, reminded), [], 'reminded already: not again');
-    // A moved meeting is a new occurrence.
-    assert.equal(planReminders([{ ...ev, startTime: '2026-10-15T10:30:00Z' }], now, 2, reminded).length, 1);
-    // Old occurrences are forgotten.
-    const old = new Set([reminderKey({ id: 'a', startTime: '2026-10-13T09:00:00Z' }), reminderKey(ev)]);
-    pruneReminded(old, now);
-    assert.deepEqual([...old], [reminderKey(ev)]);
-    const src = fs.readFileSync(path.join(REPO, 'electron/services/CalendarManager.ts'), 'utf8');
-    assert.match(src, /this\.remindedOccurrences\.add\(reminderKey\(event\)\)/);
-    assert.match(src, /planReminders\(events, now, leadMinutes, this\.remindedOccurrences\)/);
 });

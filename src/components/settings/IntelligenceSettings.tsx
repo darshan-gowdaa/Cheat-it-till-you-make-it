@@ -18,6 +18,7 @@ import {
   SettingsSwitch, useMotionReadyAfter, useSettingsTones, useSettledFlag,
 } from './SettingsRow';
 import { copyText } from '../../lib/copyText';
+import { isWindows } from '../../utils/platformUtils';
 
 // Label + one-line description + CATEGORY for each USER-FACING Intelligence OS flag.
 // Keyed by flag key.
@@ -933,6 +934,23 @@ export const IntelligenceSettings: React.FC<{ autoAnswer?: React.ReactNode; auto
                         <span className="font-semibold text-text-primary">{t('2. Paste your Cloud account key.')}</span> {t('Found in your Hindsight Cloud dashboard. The app saves it automatically — no Apply needed.')}
                       </li>
                     </>
+                  ) : isWindows ? (
+                    <>
+                      <li>
+                        <span className="font-semibold text-text-primary">{t('1. Install the memory server.')}</span> {t('In PowerShell, run:')}
+                        <CopyBlock text="py -m pip install hindsight-api" />
+                        <span className="mt-1.5 block">{t('Requires Python 3.11 or later.')}</span>
+                      </li>
+                      <li>
+                        <span className="font-semibold text-text-primary">{t('2. Start it.')}</span>{' '}
+                        {t('Enable automatic startup below after installing the server, or start it manually in PowerShell with your provider settings:')}
+                        <CopyBlock text={`$env:HINDSIGHT_API_LLM_PROVIDER = '${detectedProvider === 'claude' ? 'anthropic' : detectedProvider && detectedProvider !== 'other' && detectedProvider !== 'litellm' ? detectedProvider : 'openai'}'\n$env:HINDSIGHT_API_LLM_API_KEY = 'your-key-here'${detectedProvider === 'litellm' ? "\n$env:HINDSIGHT_API_LLM_BASE_URL = 'your-gateway-url'\n$env:HINDSIGHT_API_LLM_MODEL = 'your-model-name'" : ''}\nhindsight-api --host 127.0.0.1`} />
+                        <span className="mt-1.5 block">{t('Keep PowerShell open while using memory. If the command is missing, add Python’s Scripts directory to PATH and reopen the app.')}</span>
+                      </li>
+                      <li>
+                        <span className="font-semibold text-text-primary">{t('3. Paste the address below')}</span> {t('(the local default is already filled in). The app connects automatically — no Apply needed.')}
+                      </li>
+                    </>
                   ) : (
                     // LOCAL FLOW — 3 steps. Step 3 is fully automatic when the companion is installed.
                     <>
@@ -1013,9 +1031,6 @@ export const IntelligenceSettings: React.FC<{ autoAnswer?: React.ReactNode; auto
                     </>
                   )}
                 </ol>
-                <button type="button" onClick={() => openExternal('https://hindsight.vectorize.io/developer/installation')} className="text-xs font-medium text-accent-primary hover:underline">
-                  {t('Full setup guide & troubleshooting →')}
-                </button>
 
                 <div className="space-y-4 border-t border-border-subtle pt-4">
                   {/* One stack child, so the hint and the Cloud key field can grow and fold

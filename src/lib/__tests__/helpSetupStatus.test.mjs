@@ -71,9 +71,10 @@ describe('permissions — pending or foreign results', () => {
 });
 
 describe('speech', () => {
-  test('nothing chosen', () => {
+  test('local models are selected by default', () => {
     for (const platform of ['darwin', 'win32']) {
-      assert.deepEqual(speechStep(platform, { sttProvider: 'none' }), { state: 'todo', detail: 'No speech provider chosen yet' });
+      assert.deepEqual(speechStep(platform, { sttProvider: 'none' }), { state: 'done', detail: 'Local Models · runs on this computer' });
+      assert.equal(speechStep(platform, {}).state, 'done');
     }
   });
 
@@ -138,7 +139,7 @@ describe('AI model', () => {
 
   test('Natively API as the active model', () => {
     assert.deepEqual(modelStep({ hasNativelyKey: true }, { provider: 'gemini', modelId: 'natively' }), {
-      state: 'done', detail: 'Using Natively API',
+      state: 'done', detail: 'Using Local API',
     });
   });
 

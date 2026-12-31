@@ -38,7 +38,7 @@ test('resolveExpiredTrial: a missing state is a no-op', () => {
 
 test('hasOwnAiKey: any LLM key, base URL or custom provider counts', () => {
   for (const f of ['geminiApiKey', 'groqApiKey', 'openaiApiKey', 'claudeApiKey', 'deepseekApiKey', 'nvidiaNimApiKey',
-    'openrouterApiKey', 'fluxionApiKey', 'ninerouterApiKey', 'litellmBaseURL']) {
+    'openrouterApiKey', 'ninerouterApiKey', 'litellmBaseURL']) {
     assert.equal(hasOwnAiKey({ [f]: 'x' }), true, f);
   }
   assert.equal(hasOwnAiKey({ customProviders: [{ id: 'a' }] }), true);

@@ -1,4 +1,4 @@
-import type { AssistCatchUp, AssistDailyBrief, AssistEvent, AssistLiveRecap, AssistMeetingBrief, AssistSender, LiveHelperAction } from './assist'
+import type { AssistCatchUp, AssistDailyBrief, AssistEvent, AssistLiveRecap, AssistMeetingBrief, LiveHelperAction } from './assist'
 // Phase 3 — DynamicActionPayload mirrors electron/services/dynamic-actions/DynamicAction.ts.
 // Kept as a structural interface (not a class import) to preserve the strict main↔renderer
 // type boundary — the renderer never imports from electron/* directly.
@@ -362,7 +362,7 @@ export interface ElectronAPI {
   runLocalFallbackPreflight: () => Promise<any>
   switchToOllama: (model?: string, url?: string) => Promise<{ success: boolean; error?: string }>
   switchToGemini: (apiKey?: string, modelId?: string) => Promise<{ success: boolean; error?: string }>
-  testLlmConnection: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey?: string) => Promise<{ success: boolean; error?: string }>
+  testLlmConnection: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey?: string) => Promise<{ success: boolean; error?: string }>
   selectServiceAccount: () => Promise<{ success: boolean; path?: string; cancelled?: boolean; error?: string }>
 
   // API Key Management
@@ -374,7 +374,6 @@ export interface ElectronAPI {
   setNvidiaNimApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; sttProviderCleared?: boolean }>
   /** `retrievalDeactivated` is true when CLEARING the key also switched an OpenRouter embedding/reranker off. */
   setOpenrouterApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; retrievalDeactivated?: boolean }>
-  setFluxionConfig: (config: { apiKey?: string; protocol?: 'openai' | 'anthropic' }) => Promise<{ success: boolean; error?: string; message?: string; protocol?: 'openai' | 'anthropic'; protocolDetected?: boolean }>
   setAgentRouterApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string; message?: string }>
   setLitellmConfig: (config: { apiKey: string; baseURL: string; maxTokens?: number }) => Promise<{ success: boolean; error?: string }>
   setNinerouterConfig: (config: { apiKey: string; baseURL: string; maxTokens?: number; thinking?: string }) => Promise<{ success: boolean; error?: string }>
@@ -435,7 +434,7 @@ export interface ElectronAPI {
   onNativelyPackFallbackChanged?: (cb: (state: { held: boolean; inUse: boolean; until: string | null; reason: string }) => void) => () => void
   getNativelyPlans: () => Promise<import('./nativelyUsage').NativelyPlansResponse>
   resendNativelyKey: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>
-  getStoredCredentials: () => Promise<{ hasNativelyKey?: boolean; hasOwnAiKey?: boolean; hasGeminiKey: boolean; hasGroqKey: boolean; hasOpenaiKey: boolean; hasClaudeKey: boolean; hasDeepseekKey: boolean; hasNvidiaNimKey?: boolean; hasOpenrouterKey?: boolean; hasFluxionKey?: boolean; fluxionProtocol?: 'openai' | 'anthropic'; hasAgentRouterKey?: boolean; hasLitellmBaseURL?: boolean; litellmBaseURL?: string | null; litellmMaxTokens?: number | null; hasNinerouterBaseURL?: boolean; hasNinerouterKey?: boolean; ninerouterBaseURL?: string | null; ninerouterMaxTokens?: number | null; ninerouterThinking?: string | null; ninerouterModelMeta?: Record<string, { reasoning?: boolean; thinkingCanDisable?: boolean; thinkingFormat?: string }>; hasOpencodeKey?: boolean; opencodePreferredModel?: string; googleServiceAccountPath: string | null; sttProvider: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'natively' | 'local-whisper' | 'apple-speech'; hasSttGroqKey: boolean; hasSttOpenaiKey: boolean; hasDeepgramKey: boolean; hasElevenLabsKey: boolean; hasAzureKey: boolean; azureRegion: string; hasIbmWatsonKey: boolean; ibmWatsonRegion: string; groqSttModel?: string; nvidiaNimSttModel?: string; sttModels?: { deepgram?: string; openai?: string }; hasSonioxKey?: boolean; hasQwenAsrKey?: boolean; hasTavilyKey?: boolean; geminiPreferredModel?: string; groqPreferredModel?: string; openaiPreferredModel?: string; claudePreferredModel?: string; deepseekPreferredModel?: string; nvidia_nimPreferredModel?: string; openrouterPreferredModel?: string; fluxionPreferredModel?: string; agentrouterPreferredModel?: string; litellmPreferredModel?: string; ninerouterPreferredModel?: string; disabledProviders?: string[]; cloudEnabledModels?: Record<string, string[]>; sttGroqKey?: string; sttOpenaiKey?: string; sttDeepgramKey?: string; sttElevenLabsKey?: string; sttAzureKey?: string; sttIbmKey?: string; sttSonioxKey?: string; sttQwenAsrKey?: string; openAiSttBaseUrl?: string }>
+  getStoredCredentials: () => Promise<{ hasNativelyKey?: boolean; hasOwnAiKey?: boolean; hasGeminiKey: boolean; hasGroqKey: boolean; hasOpenaiKey: boolean; hasClaudeKey: boolean; hasDeepseekKey: boolean; hasNvidiaNimKey?: boolean; hasOpenrouterKey?: boolean; hasAgentRouterKey?: boolean; hasLitellmBaseURL?: boolean; litellmBaseURL?: string | null; litellmMaxTokens?: number | null; hasNinerouterBaseURL?: boolean; hasNinerouterKey?: boolean; ninerouterBaseURL?: string | null; ninerouterMaxTokens?: number | null; ninerouterThinking?: string | null; ninerouterModelMeta?: Record<string, { reasoning?: boolean; thinkingCanDisable?: boolean; thinkingFormat?: string }>; hasOpencodeKey?: boolean; opencodePreferredModel?: string; googleServiceAccountPath: string | null; sttProvider: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'natively' | 'local-whisper' | 'apple-speech'; hasSttGroqKey: boolean; hasSttOpenaiKey: boolean; hasDeepgramKey: boolean; hasElevenLabsKey: boolean; hasAzureKey: boolean; azureRegion: string; hasIbmWatsonKey: boolean; ibmWatsonRegion: string; groqSttModel?: string; nvidiaNimSttModel?: string; sttModels?: { deepgram?: string; openai?: string }; hasSonioxKey?: boolean; hasQwenAsrKey?: boolean; hasTavilyKey?: boolean; geminiPreferredModel?: string; groqPreferredModel?: string; openaiPreferredModel?: string; claudePreferredModel?: string; deepseekPreferredModel?: string; nvidia_nimPreferredModel?: string; openrouterPreferredModel?: string; agentrouterPreferredModel?: string; litellmPreferredModel?: string; ninerouterPreferredModel?: string; disabledProviders?: string[]; cloudEnabledModels?: Record<string, string[]>; sttGroqKey?: string; sttOpenaiKey?: string; sttDeepgramKey?: string; sttElevenLabsKey?: string; sttAzureKey?: string; sttIbmKey?: string; sttSonioxKey?: string; sttQwenAsrKey?: string; openAiSttBaseUrl?: string }>
   // R-10 resolution flow: ambiguous credential stores (names + last-4 only; null when nothing to resolve).
   getAmbiguousCredentialStores: () => Promise<{
     keyring: { keys: { name: string; last4: string }[]; mtimeIso: string | null };
@@ -1077,13 +1076,8 @@ export interface ElectronAPI {
   // Follow-up Email
   generateFollowupEmail: (input: any) => Promise<string>;
   extractEmailsFromTranscript: (transcript: Array<{ text: string }>) => Promise<string[]>;
-  getCalendarAttendees: (eventId: string) => Promise<Array<{ email: string; name: string }>>;
-  /** Calendar events overlapping a saved meeting, nearest start first (the notes' "which event was this"). */
-  getMeetingCalendarCandidates: (meetingId: string) => Promise<Array<{ id: string; title: string; startTime: string; endTime: string; link?: string; attendees: Array<{ email: string; name?: string; response?: string }>; linkedBy: string }>>;
   /** When a saved meeting's recording ran (epoch ms), or null when unknown. */
   getMeetingRecordingSpan: (meetingId: string) => Promise<{ startMs: number; endMs: number } | null>;
-  /** Link a saved meeting to one of those events, or unlink it (null). */
-  setMeetingCalendarEvent: (meetingId: string, eventId: string | null) => Promise<{ success: boolean }>;
   openMailto: (params: { to: string; subject: string; body: string }) => Promise<{ success: boolean; error?: string }>;
   getMailAppInfo?: () => Promise<{ name: string; icon?: string } | null>;
 
@@ -1112,7 +1106,6 @@ export interface ElectronAPI {
   onOllamaError: (callback: (data: { message: string }) => void) => () => void;
 
   onMeetingsUpdated: (callback: () => void) => () => void
-  onCalendarConnectionChanged: (callback: (connected: boolean) => void) => () => void
 
   // Provider Compatibility
   onIncompatibleProviderWarning: (callback: (data: { count: number, oldProvider: string, newProvider: string }) => void) => () => void;
@@ -1125,31 +1118,12 @@ export interface ElectronAPI {
   setThemeMode: (mode: 'system' | 'light' | 'dark') => Promise<void>
   onThemeChanged: (callback: (data: { mode: 'system' | 'light' | 'dark', resolved: 'light' | 'dark' }) => void) => () => void
 
-  // Calendar
-  calendarConnect: () => Promise<{ success: boolean; error?: string }>
-  calendarDisconnect: () => Promise<{ success: boolean; error?: string }>
-  getCalendarStatus: () => Promise<{ connected: boolean; email?: string; name?: string }>
-  getSyncedCalendars: () => Promise<Array<{ id: string; name: string; primary: boolean; color?: string }>>
-  /** Every calendar source this platform offers (Apple Calendar on macOS only), with where each stands. */
-  getCalendarSources?: () => Promise<Array<{
-    id: 'google' | 'outlook' | 'apple' | 'ics'
-    state: 'connected' | 'disconnected' | 'unconfigured' | 'notAllowed'
-    account?: string
-    detail?: string
-    lastRefresh?: { at: number; ok: boolean }
-  }>>
-  /** Connects one source; `input` is the pasted link for 'ics'. `error` is a sentence for the row. */
-  calendarSourceConnect?: (id: 'google' | 'outlook' | 'apple' | 'ics', input?: string) => Promise<{ success: boolean; error?: string }>
-  calendarSourceDisconnect?: (id: 'google' | 'outlook' | 'apple' | 'ics') => Promise<{ success: boolean }>
-  /** Meeting detection (Settings › Calendar): offer to start when a call begins. */
+  /** Meeting detection: offer to start when a call begins. */
   getMeetingDetectionEnabled?: () => Promise<boolean>
   setMeetingDetectionEnabled?: (on: boolean) => Promise<{ success: boolean; error?: string }>
   /** Start automatically (Settings › Calendar): a detected call starts after a 10 s countdown. Default off. */
   getMeetingAutoStartEnabled?: () => Promise<boolean>
   setMeetingAutoStartEnabled?: (on: boolean) => Promise<{ success: boolean; error?: string }>
-  /** Calendar reminder lead time in minutes: 1, 2 or 5. */
-  getCalendarReminderMinutes?: () => Promise<number>
-  setCalendarReminderMinutes?: (minutes: number) => Promise<{ success: boolean; error?: string }>
   /** The "meeting detected" offer for the launcher's panel (null clears it). autoStartAt: wall time of the automatic start. */
   onMeetingOffer?: (callback: (offer: { id: string; title: string | null; app: string; body: string; autoStartAt: number | null } | null) => void) => () => void
   getMeetingOffer?: () => Promise<{ id: string; title: string | null; app: string; body: string; autoStartAt: number | null } | null>
@@ -1182,10 +1156,6 @@ export interface ElectronAPI {
   onAssistLastTimeRecap?: (callback: (payload: AssistLiveRecap) => void) => () => void
   getCatchUpEnabled?: () => Promise<boolean>
   setCatchUpEnabled?: (on: boolean) => Promise<{ success: boolean; error?: string }>
-  assistGetSender?: () => Promise<AssistSender>
-  assistOpenMailDraft?: (url: string) => Promise<{ ok: boolean; error?: string }>
-  /** The calendar reminder's "Running late": open that draft in the launcher. */
-  onAssistReminderDraft?: (callback: (req: { kind: 'running_late' | 'no_show' | 'reschedule'; event: AssistEvent }) => void) => () => void
   meetingAutoStopTyping?: () => void
   /** A window's error, to diagnostics (src/lib/rendererErrorReport.mjs sends it; main reads it as untrusted). */
   logErrorToMain?: (payload: { source: 'boundary' | 'onerror' | 'unhandledrejection'; name: string; message: string; stack: string; componentStack: string }) => void
@@ -1204,12 +1174,6 @@ export interface ElectronAPI {
   /** The note template for the running (or next) meeting's notes (noteTemplates.ts); null clears. Pro or a live trial. */
   liveNotesSetTemplate?: (id: string | null) => Promise<{ success: boolean; error?: 'pro_required' | 'unknown_template' }>
   liveNotesGetTemplate?: () => Promise<string | null>
-  /** The notepad's folder button: every folder and whether this meeting is in it (held until Stop saves it). */
-  /** The calendar's events around now, for "Link a different event". */
-  liveNotesCalendarCandidates?: () => Promise<Array<{ id: string; title: string; startTime: string; endTime: string; people: number }>>
-  liveNotesLinkEvent?: (eventId: string | null) => Promise<{ success: boolean }>
-  /** Add or remove a person on the linked event, for this meeting only. */
-  liveNotesSetAttendees?: (change: { add?: string; remove?: string }) => Promise<{ success: boolean; error?: string }>
   getMeetingSurface?: () => Promise<'overlay' | 'notepad'>
   setMeetingSurface?: (surface: 'overlay' | 'notepad') => Promise<{ success: boolean; error?: string }>
   onNotesWindowVisibility?: (callback: (open: boolean) => void) => () => void
@@ -1233,9 +1197,7 @@ export interface ElectronAPI {
   compareMeetingNotesPick?: (input: { id: string; choice: 'A' | 'B' | 'same'; reason?: string }) => Promise<{ choice: 'A' | 'B' | 'same'; saved: boolean; a: { version: 'current' | number; label: string; provider: string | null; model: string | null }; b: { version: 'current' | number; label: string; provider: string | null; model: string | null }; removed?: 'current' | number | null; promoted?: number | null } | null>
   onMeetingAutoStopNotice?: (callback: (data: { stopsAt: number | null }) => void) => () => void
   /** A notification's Start (a detected call, the calendar reminder), relayed by main to the launcher. */
-  onMeetingStartRequest?: (callback: (req: { title?: string; calendarEventId?: string; via?: 'detected' | 'reminder' }) => void) => () => void
-  getUpcomingEvents: () => Promise<Array<{ id: string; title: string; startTime: string; endTime: string; link?: string; source: 'google' | 'outlook' | 'apple' | 'ics'; attendees?: Array<{ email: string; name?: string; photoUrl?: string; response?: 'accepted' | 'declined' | 'tentative' | 'needsAction' }> }>>
-  calendarRefresh: () => Promise<{ success: boolean; error?: string; fresh?: boolean }>
+  onMeetingStartRequest?: (callback: (req: { title?: string; via?: 'detected' }) => void) => () => void
 
   // Auto-Update
   onUpdateAvailable: (callback: (info: any) => void) => () => void
@@ -1359,9 +1321,9 @@ export interface ElectronAPI {
   setTavilyApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>
 
   // Dynamic Model Discovery & Live Catalog
-  fetchProviderModels: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) => Promise<{ success: boolean; models?: {id: string, label: string}[]; error?: string }>
+  fetchProviderModels: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'opencode', apiKey: string) => Promise<{ success: boolean; models?: {id: string, label: string}[]; error?: string }>
   onLiveCatalogUpdated: (callback: (data: { provider?: string; models?: { id: string; label: string }[] }) => void) => () => void
-  setProviderPreferredModel: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => Promise<void>
+  setProviderPreferredModel: (provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => Promise<void>
 
   // License Management
   licenseActivate: (key: string) => Promise<{ success: boolean; error?: string }>
@@ -1530,27 +1492,6 @@ export interface ElectronAPI {
   ) => Promise<UploadSkillOutcome>;
   skillsPreview: (payload: SkillUploadPayload) => Promise<UploadSkillOutcome>;
 
-  // Phone Mirror
-  phoneMirrorGetInfo: () => Promise<PhoneMirrorInfo>;
-  phoneMirrorEnable: (exposeOnLan: boolean) => Promise<PhoneMirrorInfo | { error: string }>;
-  phoneMirrorDisable: () => Promise<{ success: true }>;
-  phoneMirrorSetLan: (exposeOnLan: boolean) => Promise<PhoneMirrorInfo | { error: string }>;
-  phoneMirrorRotateToken: () => Promise<PhoneMirrorInfo | { error: string }>;
-  // Arm the 60s one-click pairing window for the companion browser extension.
-  phoneMirrorArmExtension: () => Promise<{ armedMs: number } | { error: string }>;
-  phoneMirrorListTabs: () => Promise<{ tabs: Array<{ id: number; title: string; url: string }>; error?: string }>;
-  phoneMirrorCaptureTab: (tabId: number) => Promise<{ ok: boolean; reason?: string }>;
-  // Smart Browser Context v2 — pre-answer auto-context pull. Resolves attached:true
-  // when a coding page was auto-attached (arrives via onDomContextReceived), else
-  // attached:false (answer proceeds without browser context).
-  phoneMirrorRequestAutoContext: () => Promise<{ attached: boolean; reason?: string; category?: string }>;
-  // Phone Mirror shows the overlay's attached-screenshot tray and, once a
-  // question is sent, the screenshots it was sent with. Overlay window only.
-  phoneMirrorSetAttachments?: (items: Array<{ path: string; preview: string }>) => void;
-  phoneMirrorImagesSent?: (id: string, paths: string[]) => void;
-  // Phone Mirror's Speak chip reads Stop while the overlay's Speak button records.
-  phoneMirrorSetRecording?: (active: boolean) => void;
-  onPhoneMirrorDetach?: (callback: (data: { path: string }) => void) => () => void;
   // Smart Browser Context v2 — auto-capture settings.
   browserContextGetSettings: () => Promise<BrowserContextSettings | { error: string }>;
   browserContextSetSettings: (
@@ -1564,10 +1505,6 @@ export interface ElectronAPI {
       browserExperimentalFullPageCapture: boolean;
     }>,
   ) => Promise<BrowserContextSettings | { error: string }>;
-  onPhoneMirrorStatus: (callback: (info: PhoneMirrorInfo) => void) => () => void;
-  onPhoneMirrorIncomingChat: (
-    callback: (data: { message: string; streamId: string }) => void,
-  ) => () => void;
   onDomContextReceived: (
     callback: (dom: string, meta?: DomCaptureMeta, envelope?: ContextEnvelope) => void,
   ) => () => void;
@@ -1788,27 +1725,6 @@ export type UploadSkillOutcome =
 // (The `failed` branch carries an optional `preview` when validation
 // succeeded but install failed, so the renderer can keep showing the
 // preview card alongside the install-time error message.)
-
-export interface PhoneMirrorInfo {
-  running: boolean;
-  enabled: boolean;
-  exposeOnLan: boolean;
-  port: number;
-  loopbackUrl: string | null;
-  primaryUrl: string | null;
-  lanUrls: string[];
-  /** Phone (LAN) token — embedded in the QR/pairing URL. Not the extension token. */
-  token: string | null;
-  /** Loopback-scoped extension token — used for the manual `port:extToken` pairing string. */
-  extToken: string | null;
-  qrDataUrl: string | null;
-  clients: number;
-  extensionConnected: boolean;
-  /** Epoch ms of the last successful one-click extension pair this session (0 = none). */
-  extPairedAt?: number;
-  /** Resolved bind host — '127.0.0.1' for loopback-only, '0.0.0.0' when LAN-exposed. */
-  bindAddress: string;
-}
 
 // ── Folders, tags, People, Companies (electron/services/organise) ──────────
 export type OrganiseRuleKind = 'title' | 'attendee' | 'mode'

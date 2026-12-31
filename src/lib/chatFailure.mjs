@@ -64,7 +64,7 @@ export function scrubErrorText(raw) {
     .replace(/\bAIza[0-9A-Za-z_\-*]{10,}/g, ' ')
     .replace(/\bBearer\s+\S+/gi, ' ')
     // status numbers and machine codes
-    .replace(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*\d{3}\b/gi, ' ')
+    .replace(/\b(?:HTTP|status(?:\s+code)?|upstream)\s*[:=]?\s*\d{3}\b/gi, ' ')
     .replace(/\bconnect\s+(?=E[A-Z]{4,}\b)/g, ' ')
     .replace(/\bE(?:CONNREFUSED|CONNRESET|CONNABORTED|NOTFOUND|TIMEDOUT|AI_AGAIN|HOSTUNREACH|PIPE)\b/g, ' ')
     .replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b:?/g, ' ')
@@ -108,7 +108,7 @@ const NO_PROVIDER_RE = /\bNo AI provider configured\b/;
 // a rate limit and is sorted as one; a snake_case *_quota_exceeded is a plan's.
 const CREDITS_RE = /insufficient_quota|[a-z]*_?quota_exceeded\b|exceeded your current quota|out of credits|credit balance|billing|payment required/;
 const AUTH_RE = /api[ _-]?key|unauthori[sz]ed|unauthenticated|invalid[_ ]credentials|permission[_ ]denied|forbidden|sign[- ]?in/i;
-const RATE_RE = /rate[ _-]?limit|too many requests|resource_exhausted|quota exceeded for|per (?:minute|second)\b/i;
+const RATE_RE = /rate[ _-]?limit|too many requests|resource_exhausted|quota exceeded for|per (?:minute|second)\b|usage[ _-]?limit(?:_reached| has been reached)?/i;
 const MODEL_RE = /\bmodels?\b[^.\n]{0,120}?\b(?:not found|not supported|does not exist|not available|unavailable|not enabled)\b/i;
 const UNREACHABLE_RE = /econnrefused|enotfound|econnreset|econnaborted|eai_again|ehostunreach|fetch failed|failed to fetch|network ?error|socket hang up/i;
 const TIMEOUT_RE = /timed?[ -]?out|etimedout|deadline exceeded/i;
@@ -116,7 +116,7 @@ const TIMEOUT_RE = /timed?[ -]?out|etimedout|deadline exceeded/i;
 const ADDRESS_RE = /\b(?:(?:\d{1,3}\.){3}\d{1,3}|localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d{2,5})?\b/i;
 
 function statusOf(raw) {
-  const named = raw.match(/\b(?:HTTP|status(?:\s+code)?)\s*[:=]?\s*(\d{3})\b/i);
+  const named = raw.match(/\b(?:HTTP|status(?:\s+code)?|upstream)\s*[:=]?\s*(\d{3})\b/i);
   if (named) return Number(named[1]);
   const leading = unwrap(raw).match(/^(\d{3})\b/);
   const n = leading ? Number(leading[1]) : 0;
@@ -157,7 +157,7 @@ export function chatFailureFromError(raw, context = {}) {
   const status = statusOf(source);
   // The provider's words are worth a line only when they say more than the
   // headline will ("Unauthorized" under "… rejected your key" says nothing).
-  const detail = cleaned.split(/\s+/).length >= 3 ? cleaned : '';
+  const detail = cleaned.split(/\s+/).length >= 3 && reads(cleaned) ? cleaned : '';
 
   let cause = null;
   if (UNREACHABLE_RE.test(source)) {

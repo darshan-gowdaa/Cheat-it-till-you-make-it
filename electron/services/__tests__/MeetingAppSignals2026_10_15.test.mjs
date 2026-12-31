@@ -32,7 +32,6 @@ const { muteStateOfControlLabel } = require(dist('services/meetingDetection/mute
 const { screenShareFromTree } = require(dist('services/meetingDetection/callScreenShare.js'));
 const { solveCallTree } = require(dist('services/meetingDetection/callTreeSolvers.js'));
 const { meetingRefOf, meetingIdRefsIn, providerOfKey } = require(dist('services/meetingDetection/meetingLinks.js'));
-const { meetingLinkAndKeys } = require(dist('services/calendar/providers/eventShape.js'));
 const { DesktopCallSpeakers, MEETING_KEY_SWITCH_READS, POLL_MS } = require(dist('services/meetingDetection/desktopCallSpeakers.js'));
 const { CallRoster } = require(dist('services/meetingDetection/callRoster.js'));
 const { nameCallLines } = require(dist('services/meetingDetection/nameCallLines.js'));
@@ -157,8 +156,6 @@ test('meeting links: Teams numeric IDs are 9 to 20 digits; invite text names Tea
     assert.deepEqual(meetingIdRefsIn(teamsInvite).map((r) => r.key), ['teams-id:241342539466']);
     assert.deepEqual(meetingIdRefsIn('Join Zoom Meeting https://zoom.us/j/81234567890\nMeeting ID: 812 3456 7890').map((r) => r.key), ['zoom:81234567890']);
     assert.deepEqual(meetingIdRefsIn('Meeting ID: 241 342 539 466'), [], 'which service is unknown');
-    const keys = meetingLinkAndKeys([], [teamsInvite]).meetingKeys;
-    assert.ok(keys.includes('teams-id:241342539466') && keys.some((k) => k.startsWith('teams:19:meeting_')), 'the event has both the thread and the ID');
 });
 
 // ── The poller hands the facts on, for both OS branches ─────────────────────

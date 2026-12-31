@@ -61,25 +61,11 @@ export function getGmailService(): GmailService | null {
 }
 
 function calendarClient(): { id: string; secret: string } {
-    try {
-        const { calendarOAuthClient } = require('../CalendarManager');
-        return calendarOAuthClient();
-    } catch {
-        return { id: '', secret: '' };
-    }
+    return { id: '', secret: '' };
 }
 
-function calendarHoldsGrant(account: string | undefined): boolean {
-    try {
-        const { CalendarManager } = require('../CalendarManager');
-        const s = CalendarManager.getInstance().getConnectionStatus();
-        if (!s?.connected) return false;
-        // Unknown on either side: keep the grant, since revoking might end Calendar.
-        if (!account || !s.email) return true;
-        return String(s.email).toLowerCase() === account.toLowerCase();
-    } catch {
-        return false;
-    }
+function calendarHoldsGrant(_account: string | undefined): boolean {
+    return false;
 }
 
 const failed = (err: unknown, fallback: string): OutputResult => (err instanceof GmailError
