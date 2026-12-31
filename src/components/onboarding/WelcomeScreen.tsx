@@ -1,0 +1,42 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
+import appMark from '../../assets/logo.webp';
+import { useT } from '../../i18n';
+import { useWelcomeTheme, useRise, LavenderButton } from './welcomeShared';
+
+interface Props {
+  onGetStarted: () => void;
+}
+
+export const WelcomeLeft: React.FC<Props> = ({ onGetStarted }) => {
+  const t = useWelcomeTheme();
+  const rise = useRise();
+  const tr = useT();
+
+  return (
+    <div role="main" aria-labelledby="welcome-title" className="flex-1 min-w-0 h-full flex flex-col items-center text-center" style={{ padding: '64px 72px 48px' }}>
+      <div className="my-auto flex flex-col items-center" style={{ gap: 22 }}>
+        <motion.img {...rise(0.05)} src={appMark} alt="Cheat it till you make it!" draggable={false}
+          style={{ width: 60, height: 60, filter: t.markFilter }} />
+        <motion.div {...rise(0.1)} style={{ fontSize: 13, fontWeight: 500, letterSpacing: '-0.005em', color: t.quiet }}>
+          {tr('Welcome to Cheat it till you make it!')}
+        </motion.div>
+        <motion.h1 {...rise(0.14)} id="welcome-title"
+          style={{ margin: 0, fontSize: 56, fontWeight: 300, letterSpacing: '-0.035em', lineHeight: 1.04, color: t.strong }}>
+          {tr('Real-time help,')}<br />{tr('in every meeting.')}
+        </motion.h1>
+        <motion.p {...rise(0.18)}
+          style={{ margin: 0, maxWidth: 400, fontSize: 16, lineHeight: 1.6, letterSpacing: '-0.008em', color: t.body }}>
+          {tr('Cheat it till you make it! listens along, answers the question in front of you, and can stay hidden from screen sharing.')}
+        </motion.p>
+        <motion.div {...rise(0.24)} style={{ marginTop: 16 }}>
+          <LavenderButton t={t} width={320} onClick={onGetStarted}>
+            {tr('Get started')} <ArrowRight size={15} strokeWidth={2} aria-hidden />
+          </LavenderButton>
+        </motion.div>
+      </div>
+      <div />
+    </div>
+  );
+};
